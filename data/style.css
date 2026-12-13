@@ -144,3 +144,29 @@ button.panel-button { min-height: 48px; border-radius: 16px; padding: 0 18px; ba
 .tv-program { padding: 14px; border-radius: 22px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); }
 .rec-dot { color: #E53935; -gtk-icon-size: 10px; }
 .channel-logo { border-radius: 10px; }
+/* browse */
+gridview.poster-grid { background: transparent; padding: 8px 12px 24px 12px; }
+gridview.poster-grid > child { padding: 0 0 20px 0; background: none; }
+.grid-count { margin: 4px 18px 8px 18px; }
+button.lib-chip, togglebutton.lib-chip { border-radius: 12px; padding: 4px 14px; min-height: 0; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); font-weight: 600; }
+button.lib-chip.checked, togglebutton.lib-chip:checked { background: var(--accent-bg-color); color: var(--accent-fg-color); border-color: var(--accent-bg-color); }
+.art.library-tile { border-radius: 22px; }
+.library-shade { background: linear-gradient(to bottom, transparent 35%, color-mix(in srgb, var(--window-bg-color) 88%, transparent) 100%); border-radius: 22px; }
+headerbar.detail-header { background: transparent; box-shadow: none; }
+headerbar.detail-header button { background: color-mix(in srgb, var(--card-bg-color) 85%, transparent); border: 1px solid var(--ctrl-border); border-radius: 14px; }
+.art.detail-hero { border-radius: 0; border: none; }
+.detail-shade { background: linear-gradient(to bottom, color-mix(in srgb, var(--window-bg-color) 55%, transparent) 0%, transparent 20%, color-mix(in srgb, var(--window-bg-color) 45%, transparent) 55%, var(--window-bg-color) 100%); }
+.art.detail-square { border-radius: 28px; }
+.art.person-art { border-radius: 22px; }
+.art.track-thumb { border-radius: 8px; }
+.detail-meta { font-size: 0.85em; }
+button.round-action { min-width: 52px; min-height: 52px; border-radius: 18px; padding: 0; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); }
+button.round-action.active { background: var(--accent-bg-color); color: var(--accent-fg-color); border-color: var(--accent-bg-color); }
+button.tracks-row { padding: 12px 16px; border-radius: 22px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); }
+.overview { opacity: 0.86; }
+button.list-button { padding: 10px 6px; border-radius: 14px; min-height: 0; border-top: 1px solid var(--ctrl-divider); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.episode-title { font-weight: 500; }
+button.episode-play { min-width: 36px; min-height: 36px; border-radius: 10px; padding: 0; color: white; background: alpha(black, 0.65); }
+.photo-viewer { background: black; color: white; }
+.photo-caption { color: white; text-shadow: 0 1px 3px black; }
+searchentry.search-field { min-height: 44px; border-radius: 14px; }

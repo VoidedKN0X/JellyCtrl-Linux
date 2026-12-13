@@ -38,6 +38,17 @@ pub fn open_target(win: &Window, target: &str) {
     match parts[0] {
         "home" | "search" | "library" if parts.len() == 1 => win.select_tab(parts[0]),
         "item" if !arg.is_empty() => detail::open(win, arg),
+        // For testing: the item menu of <id>, and a jellyctrl:// link (the rest after "link/").
+        "menu" if !arg.is_empty() => {
+            let (w, id) = (win.clone(), arg.to_string());
+            crate::rt::spawn_local(async move {
+                let r = crate::rt::run(async move { crate::data::accounts::require()?.item(&id).await }).await;
+                if let Ok(item) = r {
+                    actions::sheet(&w, &item);
+                }
+            });
+        }
+        "link" => links::open_external(win, &target["link/".len()..]),
         "library" => library::open_library(win, arg, parts.get(2).copied().unwrap_or(""), parts.get(3).copied()),
         "play" if !arg.is_empty() => crate::player::play(win, arg, None),
         "you" => you::open(win),
