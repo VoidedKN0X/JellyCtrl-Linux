@@ -44,11 +44,27 @@ pub fn open_target(win: &Window, target: &str) {
         "settings" => settings::open(win),
         "downloads" => downloads::open(win),
         "favorites" => favorites::open(win),
+        "livetv" if !arg.is_empty() => livetv::open_tab(win, arg),
         "livetv" => livetv::open(win),
         "remote" => remote::open(win),
         "syncplay" => syncplay::open(win),
         "admin" => admin::open_target(win, &parts),
         "now-playing" => crate::music::open_now_playing(win),
+        // Testing: plays an album, artist or playlist ("music/<id>"), shuffled ("music/<id>/shuffle"),
+        // and opens Now playing ("music/<id>/np", "music/<id>/lyrics", "music/<id>/queue").
+        "music" if !arg.is_empty() => {
+            let (w, id, then) = (win.clone(), arg.to_string(), parts.get(2).map(|s| s.to_string()).unwrap_or_default());
+            crate::ui::widgets::spawn(win, async move { crate::data::accounts::require()?.item(&id).await }, move |item| {
+                crate::music::play_container(&w, &item, then == "shuffle");
+                if !then.is_empty() && then != "shuffle" {
+                    crate::music::open_now_playing(&w);
+                    if then == "lyrics" || then == "queue" {
+                        let w2 = w.clone();
+                        gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || crate::music::open_panel(&w2, &then));
+                    }
+                }
+            });
+        }
         "app-lock" => lock::pin_request(win, lock::Request::Enable, || {}),
         "signin" => signin::open_add(win),
         _ => {}
