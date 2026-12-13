@@ -64,6 +64,8 @@ pub struct Prefs {
     pub hide_recents: bool,
     /// Asked once whether notifications may be shown (Android's permission question).
     pub notifications_asked: bool,
+    /// You allowed download notifications when asked (or in Settings).
+    pub notifications_allowed: bool,
 }
 
 impl Default for Prefs {
@@ -97,6 +99,7 @@ impl Default for Prefs {
             hide_screenshots: false,
             hide_recents: false,
             notifications_asked: false,
+            notifications_allowed: false,
         }
     }
 }

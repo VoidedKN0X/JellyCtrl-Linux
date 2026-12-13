@@ -4,4 +4,6 @@ pub mod discovery;
 pub mod downloads;
 pub mod keys;
 pub mod lock;
+pub mod network;
 pub mod prefs;
+pub mod sealed;

@@ -2,26 +2,1154 @@
 //! Downloads for watching offline (DownloadRepository.kt, DownloadWorker.kt, DownloadPlan.kt,
 //! OfflineProgress.kt).
 //!
-//! STUB: the downloads work fills this in. The functions below are the interface the rest of the app uses.
+//! - The list of downloads (titles and details) and the positions of downloads watched offline are
+//!   encrypted at rest with the data key from the keyring (sealed.rs). The media files, posters and
+//!   subtitles are ordinary files in ~/.local/share/jellyctrl/downloads, named by a hash of the
+//!   item id, never by title, because the players open them directly.
+//! - One download runs at a time, on Tokio: the original file, or a version converted by the server
+//!   at the bitrate chosen in Settings. A dropped connection continues where it stopped (HTTP
+//!   Range); a conversion starts again. Wi-Fi only, the space limit, retries with a growing wait.
+//! - While anything is unfinished, an XDG autostart entry starts `jellyctrl --background` at login
+//!   to pick it up again (Android's WorkManager after a reboot); it's removed when all are done.
+//! - What you watch offline is kept and sent to the server once it can be reached.
+//! - While the app is locked, a running download keeps the sign-in it needs in memory until the
+//!   queue is empty; downloads waiting since a restart wait for the unlock.
 
-/// Downloads are running or waiting.
-pub fn busy() -> bool {
-    false
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::Digest;
+
+use crate::api::models::{Item, MediaSourceInfo, MediaStream};
+use crate::api::{Client, Q};
+use crate::data::network::{self, Net};
+use crate::data::sealed::{Read, Sealed};
+use crate::data::{accounts, lock, prefs};
+use crate::i18n::{f, t};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum Status {
+    Queued,
+    Running,
+    Done,
+    Failed,
+    Paused,
 }
 
-/// Deletes every download (Forgot PIN, signing out of the last account).
-pub fn delete_all() {}
+/// A subtitle saved next to a download.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DownloadedSub {
+    /// The stream's index on the server, so playback can pick the same subtitle as when streaming.
+    pub index: i32,
+    pub codec: String,
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub file_name: String,
+    pub is_default: bool,
+    pub is_forced: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Entry {
+    pub item_id: String,
+    pub account_key: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    pub series_name: Option<String>,
+    /// The item as the server described it (Jellyfin's JSON).
+    pub item_json: String,
+    pub file_name: String,
+    pub poster_file: Option<String>,
+    pub total_bytes: i64,
+    pub downloaded_bytes: i64,
+    pub status: Status,
+    pub error: Option<String>,
+    pub added_at: i64,
+    /// Bits per second the server converted it to; 0 = the original file.
+    pub bitrate: i64,
+    pub subtitles: Vec<DownloadedSub>,
+}
+
+impl Default for Entry {
+    fn default() -> Self {
+        Self {
+            item_id: String::new(),
+            account_key: String::new(),
+            name: String::new(),
+            kind: None,
+            series_name: None,
+            item_json: String::new(),
+            file_name: String::new(),
+            poster_file: None,
+            total_bytes: 0,
+            downloaded_bytes: 0,
+            status: Status::Queued,
+            error: None,
+            added_at: 0,
+            bitrate: 0,
+            subtitles: vec![],
+        }
+    }
+}
+
+impl Entry {
+    pub fn converted(&self) -> bool {
+        self.bitrate > 0
+    }
+    pub fn item(&self) -> Item {
+        serde_json::from_str(&self.item_json).unwrap_or_else(|_| Item { id: self.item_id.clone(), name: Some(self.name.clone()), ..Default::default() })
+    }
+    pub fn progress(&self) -> f64 {
+        if self.total_bytes > 0 { (self.downloaded_bytes as f64 / self.total_bytes as f64).clamp(0.0, 1.0) } else { 0.0 }
+    }
+}
+
+/// Where a download watched offline got to, waiting to be sent to the server.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingProgress {
+    pub account_key: String,
+    pub item_id: String,
+    pub position_ticks: i64,
+    #[serde(default)]
+    pub runtime_ticks: Option<i64>,
+    /// When it was watched, ms since 1970.
+    pub at: i64,
+}
+
+// ---------------------------------------------------------------- the rules (DownloadPlan.kt)
+
+pub mod plan {
+    use super::*;
+
+    /// Audio bitrate inside converted videos.
+    pub const VIDEO_AUDIO_BPS: i64 = 192_000;
+    /// Biggest subtitle file kept.
+    pub const MAX_SUBTITLE_BYTES: usize = 5 * 1024 * 1024;
+
+    pub fn is_audio(item: &Item) -> bool {
+        item.media_type.as_deref() == Some("Audio") || item.kind() == "Audio"
+    }
+
+    /// Bitrate to convert `item` to; 0 = the original file.
+    pub fn bitrate_for(item: &Item, video_mbps: u32, music_kbps: u32) -> i64 {
+        if is_audio(item) { music_kbps as i64 * 1000 } else { video_mbps as i64 * 1_000_000 }
+    }
+
+    pub fn converted_extension(item: &Item) -> &'static str {
+        if is_audio(item) { "mp3" } else { "mp4" }
+    }
+
+    /// Tag in a half-finished file's name, so a part saved at another quality is never continued.
+    pub fn part_tag(bitrate: i64) -> String {
+        if bitrate <= 0 { "orig".into() } else { format!("b{bitrate}") }
+    }
+
+    /// The original file, or a conversion by the server (H.264 + AAC in MP4, or MP3) at `bitrate`.
+    pub fn media_url(client: &Client, item: &Item, bitrate: i64, play_session_id: &str) -> String {
+        if bitrate <= 0 {
+            return client.download_url(&item.id);
+        }
+        let source = item.media_sources.first();
+        let sid = source.and_then(|s| s.id.as_deref());
+        if is_audio(item) {
+            let q = Q::new()
+                .s("static", false)
+                .s("container", "mp3")
+                .s("audioCodec", "mp3")
+                .s("audioBitRate", bitrate)
+                .s("maxAudioChannels", 2)
+                .opt("mediaSourceId", sid)
+                .s("deviceId", &client.device_id)
+                .s("playSessionId", play_session_id);
+            client.url(&format!("Audio/{}/stream.mp3", item.id), &q)
+        } else {
+            let video = (bitrate - VIDEO_AUDIO_BPS).max(bitrate / 2);
+            let q = Q::new()
+                .s("static", false)
+                .s("container", "mp4")
+                .s("videoCodec", "h264")
+                .s("audioCodec", "aac")
+                .s("videoBitRate", video)
+                .s("audioBitRate", VIDEO_AUDIO_BPS)
+                .s("maxAudioChannels", 2)
+                .opt("mediaSourceId", sid)
+                .opt("audioStreamIndex", source.and_then(|s| s.default_audio_stream_index))
+                .s("deviceId", &client.device_id)
+                .s("playSessionId", play_session_id)
+                .s("subtitleMethod", "Drop");
+            client.url(&format!("Videos/{}/stream.mp4", item.id), &q)
+        }
+    }
+
+    /// The text format to ask for a subtitle in; None for picture subtitles.
+    pub fn subtitle_format(codec: Option<&str>) -> Option<&'static str> {
+        match codec.map(|c| c.to_lowercase()).as_deref() {
+            Some("ass") | Some("ssa") => Some("ass"),
+            Some("vtt") | Some("webvtt") => Some("vtt"),
+            Some("srt") | Some("subrip") | Some("mov_text") | Some("tx3g") | Some("text") | Some("ttml") | Some("smi") | Some("sami") | Some("microdvd") => Some("srt"),
+            _ => None,
+        }
+    }
+
+    /// Subtitles to save with a video: separate files on the server, or every text subtitle of a conversion.
+    pub fn subtitles_to_fetch(source: Option<&MediaSourceInfo>, converted: bool) -> Vec<MediaStream> {
+        let mut seen = std::collections::HashSet::new();
+        source
+            .map(|s| s.media_streams.clone())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|s| s.kind.as_deref() == Some("Subtitle") && subtitle_format(s.codec.as_deref()).is_some() && (converted || s.is_external))
+            .filter(|s| seen.insert(s.index))
+            .take(40)
+            .collect()
+    }
+
+    pub fn subtitle_url(client: &Client, item_id: &str, source_id: &str, index: i32, format: &str) -> String {
+        client.url(&format!("Videos/{item_id}/{source_id}/Subtitles/{index}/0/Stream.{format}"), &Q::new())
+    }
+
+    /// About how big the download will be; 0 when unknown.
+    pub fn expected_bytes(item: &Item, bitrate: i64) -> i64 {
+        let runtime = item.run_time_ticks.or_else(|| item.media_sources.first().and_then(|s| s.run_time_ticks)).unwrap_or(0) / 10_000_000;
+        if bitrate <= 0 { item.media_sources.first().and_then(|s| s.size).unwrap_or(0) } else { bitrate / 8 * runtime }
+    }
+
+    pub fn exceeds_limit(used: i64, expected: i64, limit: i64) -> bool {
+        limit > 0 && used + expected > limit
+    }
+
+    /// "Next N unwatched": the first n unplayed episodes after the last one you watched (no specials).
+    pub fn next_unwatched(episodes: &[Item], n: usize) -> Vec<Item> {
+        if n == 0 {
+            return vec![];
+        }
+        let mut ordered: Vec<&Item> = episodes.iter().filter(|e| e.kind() == "Episode" && e.parent_index_number.unwrap_or(1) != 0 && e.location_type.as_deref() != Some("Virtual")).collect();
+        ordered.sort_by_key(|e| (e.parent_index_number.unwrap_or(i32::MAX), e.index_number.unwrap_or(i32::MAX)));
+        let last = ordered.iter().rposition(|e| e.played()).map(|i| i + 1).unwrap_or(0);
+        ordered[last..].iter().filter(|e| !e.played()).take(n).map(|e| (*e).clone()).collect()
+    }
+
+    /// Jellyfin's resume rules: under 5 % isn't a resume point, from 90 % on it's watched.
+    /// Returns (position, played), or None when there's nothing worth sending.
+    pub fn progress_update(p: &PendingProgress) -> Option<(i64, bool)> {
+        let Some(runtime) = p.runtime_ticks.filter(|r| *r > 0) else { return Some((p.position_ticks.max(0), false)) };
+        let pct = p.position_ticks as f64 * 100.0 / runtime as f64;
+        if pct >= 90.0 {
+            Some((0, true))
+        } else if pct < 5.0 {
+            None
+        } else {
+            Some((p.position_ticks, false))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- state
+
+struct State {
+    entries: Vec<Entry>,
+    loaded: bool,
+    index: Sealed,
+    pending: Vec<PendingProgress>,
+    progress: Sealed,
+    /// The download running now, so it can be stopped.
+    current: Option<(String, tokio::task::AbortHandle)>,
+    /// Sign-ins the queue needs, kept in memory until it's empty (also while the app is locked).
+    clients: HashMap<String, Client>,
+    /// Failed tries per item and when to try again.
+    attempts: HashMap<String, (u32, Instant)>,
+}
+
+static STATE: OnceLock<Mutex<State>> = OnceLock::new();
+static WAKE: OnceLock<tokio::sync::Notify> = OnceLock::new();
+static EVENTS: OnceLock<async_channel::Sender<Event>> = OnceLock::new();
+
+enum Event {
+    Changed,
+    /// Running: (title, progress 0..1, done bytes, total bytes)
+    Progress(String, f64, i64, i64),
+    Finished(String),
+    Failed(String, String),
+    Idle,
+}
+
+const MAX_ATTEMPTS: u32 = 8;
+const GIB: i64 = 1024 * 1024 * 1024;
+
+pub fn dir() -> PathBuf {
+    gtk::glib::user_data_dir().join("jellyctrl").join("downloads")
+}
+
+fn state() -> &'static Mutex<State> {
+    STATE.get_or_init(|| {
+        Mutex::new(State {
+            entries: vec![],
+            loaded: false,
+            index: Sealed::new(dir().join("index.json")),
+            pending: vec![],
+            progress: Sealed::new(gtk::glib::user_data_dir().join("jellyctrl").join("offline-progress.json")),
+            current: None,
+            clients: HashMap::new(),
+            attempts: HashMap::new(),
+        })
+    })
+}
+
+fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
+    let mut g = state().lock().unwrap_or_else(|e| e.into_inner());
+    f(&mut g)
+}
+
+fn wake() {
+    WAKE.get_or_init(tokio::sync::Notify::new).notify_one();
+}
+
+fn emit(e: Event) {
+    if let Some(tx) = EVENTS.get() {
+        let _ = tx.try_send(e);
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+/// Local names come from a hash of the item id, never the id itself: a hostile server can't point
+/// a download outside the folder.
+pub fn local_base_name(item_id: &str) -> String {
+    hex::encode(sha2::Sha256::digest(item_id.as_bytes()))[..32].to_string()
+}
+
+/// A stored file name inside the downloads folder, or None if it would leave it.
+pub fn safe_file(name: &str) -> Option<PathBuf> {
+    if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') || name.contains('\0') {
+        return None;
+    }
+    Some(dir().join(name))
+}
+
+fn save_index(s: &State) {
+    if let Ok(j) = serde_json::to_vec(&s.entries) {
+        s.index.write(&j);
+    }
+}
+
+fn save_progress(s: &State) {
+    if let Ok(j) = serde_json::to_vec(&s.pending) {
+        s.progress.write(&j);
+    }
+}
+
+fn load(s: &mut State) {
+    match s.index.read() {
+        Read::Ok(b) => {
+            let saved: Vec<Entry> = serde_json::from_slice(&b).unwrap_or_default();
+            // Anything that was mid-download when the app stopped is queued again.
+            s.entries = saved
+                .into_iter()
+                .map(|mut e| {
+                    if e.status == Status::Running {
+                        e.status = Status::Queued;
+                    }
+                    e
+                })
+                .collect();
+        }
+        Read::Missing | Read::Unreadable => s.entries.clear(),
+    }
+    match s.progress.read() {
+        Read::Ok(b) => s.pending = serde_json::from_slice(&b).unwrap_or_default(),
+        _ => s.pending.clear(),
+    }
+    s.loaded = true;
+}
+
+// ---------------------------------------------------------------- start and events
+
+type Watcher = (gtk::glib::WeakRef<gtk::Widget>, Rc<dyn Fn()>);
+
+thread_local! {
+    static WATCHERS: RefCell<Vec<Watcher>> = const { RefCell::new(Vec::new()) };
+    static NOTIFIED_AT: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+/// Starts reading the list and the download queue. Call once on the main thread at start-up
+/// (the other functions start it too).
+pub fn start() {
+    if EVENTS.get().is_some() {
+        return;
+    }
+    let (tx, rx) = async_channel::unbounded::<Event>();
+    if EVENTS.set(tx).is_err() {
+        return;
+    }
+    gtk::glib::MainContext::default().spawn_local(async move {
+        while let Ok(ev) = rx.recv().await {
+            on_event(ev);
+        }
+    });
+    crate::rt::rt().spawn(async {
+        tokio::task::spawn_blocking(|| with(load)).await.ok();
+        emit(Event::Changed);
+        worker().await;
+    });
+}
+
+fn ensure() {
+    if EVENTS.get().is_none() && gtk::is_initialized_main_thread() {
+        start();
+    }
+}
+
+/// Calls `f` on the main loop after every change while `owner` is alive.
+pub fn watch(owner: &impl gtk::prelude::IsA<gtk::Widget>, f: impl Fn() + 'static) {
+    use gtk::prelude::*;
+    ensure();
+    let weak = owner.upcast_ref::<gtk::Widget>().downgrade();
+    WATCHERS.with(|w| w.borrow_mut().push((weak, Rc::new(f))));
+}
+
+fn changed() {
+    let list: Vec<_> = WATCHERS.with(|w| {
+        let mut w = w.borrow_mut();
+        w.retain(|(r, _)| r.upgrade().is_some());
+        w.iter().map(|(_, f)| f.clone()).collect()
+    });
+    for f in list {
+        f();
+    }
+}
+
+fn notify(id: &str, title: &str, body: Option<&str>, low: bool) {
+    use gtk::prelude::*;
+    if !prefs::load().notifications_allowed {
+        return;
+    }
+    let Some(app) = gtk::gio::Application::default() else { return };
+    let n = gtk::gio::Notification::new(title);
+    n.set_body(body);
+    n.set_icon(&gtk::gio::ThemedIcon::new(crate::APP_ID));
+    n.set_category(Some("transfer"));
+    n.set_priority(if low { gtk::gio::NotificationPriority::Low } else { gtk::gio::NotificationPriority::Normal });
+    n.set_default_action_and_target_value("app.open", Some(&"downloads".to_variant()));
+    app.send_notification(Some(id), &n);
+}
+
+fn on_event(ev: Event) {
+    match ev {
+        Event::Changed => {}
+        Event::Progress(name, p, done, total) => {
+            // The "Downloading …" notification, updated every few seconds (Phosh shows no bars).
+            let now = gtk::glib::monotonic_time() / 1000;
+            if now - NOTIFIED_AT.with(|n| n.get()) > 4000 {
+                NOTIFIED_AT.with(|n| n.set(now));
+                let body = if total > 0 {
+                    f("{a0}%  ·  {a1} of {a2}", &[("a0", &((p * 100.0) as i64)), ("a1", &crate::ui::fmt::bytes(done)), ("a2", &crate::ui::fmt::bytes(total))])
+                } else {
+                    t("Preparing download").into()
+                };
+                notify("download", &f("Downloading {a0}", &[("a0", &name)]), Some(&body), true);
+            }
+        }
+        Event::Finished(name) => {
+            NOTIFIED_AT.with(|n| n.set(0));
+            notify("download", t("Downloaded"), Some(&name), true);
+        }
+        Event::Failed(name, err) => {
+            NOTIFIED_AT.with(|n| n.set(0));
+            notify(&format!("failed:{name}"), t("Download failed"), Some(&format!("{name}: {err}")), false);
+        }
+        Event::Idle => {
+            if !busy() {
+                accounts::media_stopped();
+            }
+        }
+    }
+    set_autostart(busy());
+    changed();
+}
+
+/// Starts JellyCtrl at login while downloads are unfinished.
+fn set_autostart(on: bool) {
+    let dir = gtk::glib::user_config_dir().join("autostart");
+    let file = dir.join("com.vknxworks.JellyCtrl.desktop");
+    if !on {
+        let _ = std::fs::remove_file(file);
+        return;
+    }
+    if file.exists() {
+        return;
+    }
+    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "jellyctrl".into());
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(
+        file,
+        format!("[Desktop Entry]\nType=Application\nName=JellyCtrl (downloads)\nComment=Finishes your downloads\nExec={exe} --background\nIcon=com.vknxworks.JellyCtrl\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"),
+    );
+}
+
+// ---------------------------------------------------------------- the list
+
+/// Every download (empty until the list was read).
+pub fn entries() -> Vec<Entry> {
+    ensure();
+    with(|s| s.entries.clone())
+}
+
+pub fn find(item_id: &str) -> Option<Entry> {
+    ensure();
+    with(|s| s.entries.iter().find(|e| Item::same_id(&e.item_id, item_id)).cloned())
+}
+
+/// The list was read (or found unreadable).
+pub fn loaded() -> bool {
+    ensure();
+    with(|s| s.loaded)
+}
+
+/// The download list or the offline positions are encrypted and can't be opened right now.
+pub fn unreadable() -> bool {
+    ensure();
+    with(|s| s.index.unreadable || s.progress.unreadable)
+}
+
+/// "Try again": reads the files once more.
+pub async fn retry_unreadable() {
+    crate::rt::run(async {
+        tokio::task::spawn_blocking(|| with(load)).await.ok();
+    })
+    .await;
+    emit(Event::Changed);
+    wake();
+}
+
+/// "Start empty": the files that can't be opened are renamed (kept), the lists start empty.
+pub async fn start_empty() {
+    crate::rt::run(async {
+        tokio::task::spawn_blocking(|| {
+            with(|s| {
+                if s.index.unreadable {
+                    s.index.set_aside();
+                }
+                if s.progress.unreadable {
+                    s.progress.set_aside();
+                }
+                load(s);
+            })
+        })
+        .await
+        .ok();
+    })
+    .await;
+    emit(Event::Changed);
+}
+
+/// Something is queued or downloading.
+pub fn busy() -> bool {
+    ensure();
+    busy_now()
+}
+
+fn busy_now() -> bool {
+    with(|s| s.entries.iter().any(|e| matches!(e.status, Status::Queued | Status::Running)))
+}
+
+/// Bytes the downloads folder takes up.
+pub fn used_bytes() -> i64 {
+    std::fs::read_dir(dir()).map(|d| d.filter_map(|e| e.ok()).filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len() as i64).sum()).unwrap_or(0)
+}
 
 /// The downloaded file of `item_id`, when it's complete.
-pub fn local_file(_item_id: &str) -> Option<std::path::PathBuf> {
-    None
+pub fn local_file(item_id: &str) -> Option<PathBuf> {
+    let e = find(item_id).filter(|e| e.status == Status::Done)?;
+    safe_file(&e.file_name).filter(|p| p.is_file())
+}
+
+/// The poster saved with a download.
+pub fn poster_file(e: &Entry) -> Option<PathBuf> {
+    e.poster_file.as_deref().and_then(safe_file).filter(|p| p.is_file())
 }
 
 /// Subtitles saved with a download: (file, language, title).
-pub fn local_subtitles(_item_id: &str) -> Vec<(std::path::PathBuf, Option<String>, Option<String>)> {
-    vec![]
+pub fn local_subtitles(item_id: &str) -> Vec<(PathBuf, Option<String>, Option<String>)> {
+    subtitles(item_id).into_iter().map(|(s, p)| (p, s.language, s.title)).collect()
+}
+
+/// The saved subtitles with everything known about them (index, default, forced…).
+pub fn subtitles(item_id: &str) -> Vec<(DownloadedSub, PathBuf)> {
+    let Some(e) = find(item_id) else { return vec![] };
+    e.subtitles.iter().filter_map(|s| safe_file(&s.file_name).filter(|p| p.is_file()).map(|p| (s.clone(), p))).collect()
+}
+
+/// Queues `item` for the account `account_key`. `bitrate` asks the server to convert it; 0 = original.
+pub fn enqueue(item: &Item, account_key: &str, bitrate: i64) {
+    ensure();
+    with(|s| {
+        if s.index.unreadable {
+            return;
+        }
+        let ext = if bitrate > 0 {
+            plan::converted_extension(item).to_string()
+        } else {
+            let c = item.container.clone().or_else(|| item.media_sources.first().and_then(|m| m.container.clone())).unwrap_or_else(|| "mkv".into());
+            let c = c.split(',').next().unwrap_or("").trim().to_lowercase();
+            if !c.is_empty() && c.len() <= 5 && c.chars().all(|x| x.is_ascii_alphanumeric()) { c } else { "mkv".into() }
+        };
+        let base = local_base_name(&item.id);
+        let existing = s.entries.iter().find(|e| e.item_id == item.id).cloned();
+        let file_name = existing.as_ref().map(|e| e.file_name.clone()).filter(|n| safe_file(n).is_some() && n.ends_with(&format!(".{ext}"))).unwrap_or_else(|| format!("{base}.{ext}"));
+        if let Some(old) = &existing {
+            if old.file_name != file_name {
+                if let Some(p) = safe_file(&old.file_name) {
+                    let _ = std::fs::remove_file(p);
+                }
+            }
+        }
+        let entry = Entry {
+            item_id: item.id.clone(),
+            account_key: account_key.to_string(),
+            name: item.name.clone().unwrap_or_else(|| t("Item").into()),
+            kind: item.kind.clone(),
+            series_name: item.series_name.clone(),
+            item_json: serde_json::to_string(item).unwrap_or_default(),
+            file_name,
+            poster_file: existing.as_ref().and_then(|e| e.poster_file.clone()).filter(|n| safe_file(n).is_some()).or(Some(format!("{base}.jpg"))),
+            bitrate: bitrate.max(0),
+            added_at: now_ms(),
+            ..Default::default()
+        };
+        s.attempts.remove(&item.id);
+        s.entries.retain(|e| e.item_id != item.id);
+        s.entries.push(entry);
+        save_index(s);
+    });
+    set_autostart(true);
+    emit(Event::Changed);
+    wake();
+}
+
+pub fn retry(item_id: &str) {
+    if let Some(e) = find(item_id) {
+        enqueue(&e.item(), &e.account_key, e.bitrate);
+    }
+}
+
+/// Stops a download and removes it with its files (Cancel and Delete).
+pub fn delete(item_id: &str) {
+    ensure();
+    let removed = with(|s| {
+        if s.index.unreadable {
+            return None;
+        }
+        if let Some((id, h)) = &s.current {
+            if id == item_id {
+                h.abort();
+            }
+        }
+        let e = s.entries.iter().find(|e| e.item_id == item_id).cloned()?;
+        s.entries.retain(|x| x.item_id != item_id);
+        s.attempts.remove(item_id);
+        save_index(s);
+        Some(e)
+    });
+    if let Some(e) = removed {
+        remove_files(&e);
+    }
+    emit(Event::Changed);
+    wake();
+}
+
+fn remove_files(e: &Entry) {
+    if let Some(p) = safe_file(&e.file_name) {
+        let _ = std::fs::remove_file(p);
+    }
+    delete_parts(e, None);
+    for s in &e.subtitles {
+        if let Some(p) = safe_file(&s.file_name) {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+    if let Some(p) = e.poster_file.as_deref().and_then(safe_file) {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+/// Half-finished files of `e` (any quality), except `keep`.
+fn delete_parts(e: &Entry, keep: Option<&PathBuf>) {
+    let prefix = format!("{}.", e.file_name.rsplit_once('.').map(|(a, _)| a).unwrap_or(&e.file_name));
+    if let Ok(d) = std::fs::read_dir(dir()) {
+        for f in d.filter_map(|x| x.ok()) {
+            let n = f.file_name().to_string_lossy().to_string();
+            if n.starts_with(&prefix) && n.ends_with(".part") && Some(&f.path()) != keep {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
+    }
+}
+
+/// Deletes every download, its files and anything queued ("Forgot PIN?").
+pub fn delete_all() {
+    ensure();
+    with(|s| {
+        if let Some((_, h)) = s.current.take() {
+            h.abort();
+        }
+        s.entries.clear();
+        s.pending.clear();
+        s.clients.clear();
+        s.attempts.clear();
+        let _ = std::fs::remove_dir_all(dir());
+        s.index.clear();
+        s.progress.clear();
+        save_index(s);
+        save_progress(s);
+    });
+    set_autostart(false);
+    emit(Event::Changed);
 }
 
 /// Remembers how far a download was watched offline (or that it was finished), to send to the
 /// server once it can be reached.
-pub fn save_offline_progress(_item_id: &str, _position_ticks: i64, _played: bool) {}
+pub fn save_offline_progress(item_id: &str, position_ticks: i64, played: bool) {
+    ensure();
+    let entry = find(item_id);
+    let account = entry.as_ref().map(|e| e.account_key.clone()).or_else(|| accounts::active().map(|s| s.account.key()));
+    let Some(account_key) = account else { return };
+    let runtime = entry.as_ref().and_then(|e| e.item().run_time_ticks);
+    let (position, runtime) = if played {
+        let r = runtime.unwrap_or(position_ticks).max(1);
+        (r, Some(r))
+    } else {
+        (position_ticks, runtime)
+    };
+    let p = PendingProgress { account_key, item_id: entry.map(|e| e.item_id).unwrap_or_else(|| item_id.to_string()), position_ticks: position, runtime_ticks: runtime, at: now_ms() };
+    with(|s| {
+        if let Some(old) = s.pending.iter().find(|x| x.account_key == p.account_key && x.item_id == p.item_id) {
+            if old.at > p.at {
+                return;
+            }
+        }
+        s.pending.retain(|x| !(x.account_key == p.account_key && x.item_id == p.item_id));
+        s.pending.push(p);
+        let n = s.pending.len();
+        if n > 500 {
+            s.pending.drain(..n - 500);
+        }
+        save_progress(s);
+    });
+    wake();
+}
+
+/// Offline positions waiting to be sent.
+pub fn pending_progress() -> Vec<PendingProgress> {
+    with(|s| s.pending.clone())
+}
+
+/// Forgets the offline positions of a signed-out account.
+pub fn forget_progress(account_key: &str) {
+    with(|s| {
+        s.pending.retain(|p| p.account_key != account_key);
+        save_progress(s);
+    });
+}
+
+/// Queues an item, or every playable child of a season, series or album (with `next_unwatched` > 0,
+/// a series or season only gets its next that many unwatched episodes). Quality from Settings.
+/// Returns how many were queued. Runs on Tokio.
+pub async fn download_item_with(client: Client, account_key: String, item: Item, next_unwatched: usize) -> anyhow::Result<usize> {
+    let p = prefs::read_fresh();
+    let targets: Vec<Item> = if !item.is_folder {
+        vec![item.clone()]
+    } else if next_unwatched > 0 && matches!(item.kind(), "Series" | "Season") {
+        let series = if item.kind() == "Series" { item.id.clone() } else { item.series_id.clone().or(item.parent_id.clone()).unwrap_or_default() };
+        let eps = client.episodes(&series, if item.kind() == "Season" { Some(&item.id) } else { None }).await?;
+        plan::next_unwatched(&eps, next_unwatched)
+    } else {
+        let q = crate::api::library::ItemQuery {
+            parent_id: Some(item.id.clone()),
+            recursive: true,
+            include_item_types: ["Episode", "Movie", "Audio", "Video", "MusicVideo"].iter().map(|s| s.to_string()).collect(),
+            sort_by: ["ParentIndexNumber", "IndexNumber", "SortName"].iter().map(|s| s.to_string()).collect(),
+            fields: ["MediaSources", "Path", "PrimaryImageAspectRatio", "Overview"].iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        client.items(&q, 0, 1000).await?.items
+    };
+    let mut n = 0;
+    for t in targets {
+        if find(&t.id).is_some_and(|e| e.status == Status::Done) {
+            continue;
+        }
+        // An item from a list may lack its media sources (container, size, subtitles): ask for it in full.
+        let full = if t.media_sources.is_empty() { client.item(&t.id).await.unwrap_or(t) } else { t };
+        enqueue(&full, &account_key, plan::bitrate_for(&full, p.download_video_mbps, p.download_music_kbps));
+        n += 1;
+    }
+    Ok(n)
+}
+
+// ---------------------------------------------------------------- the worker
+
+fn client_for_key(key: &str) -> Option<Client> {
+    if let Some(c) = with(|s| s.clients.get(key).cloned()) {
+        return Some(c);
+    }
+    let acc = accounts::list().into_iter().find(|a| a.key() == key)?;
+    let c = accounts::client_for(&acc)?;
+    with(|s| s.clients.insert(key.to_string(), c.clone()));
+    Some(c)
+}
+
+fn set(item_id: &str, persist: bool, f: impl FnOnce(&mut Entry)) {
+    with(|s| {
+        if let Some(e) = s.entries.iter_mut().find(|e| e.item_id == item_id) {
+            f(e);
+            if persist {
+                save_index(s);
+            }
+        }
+    });
+}
+
+fn fail(e: &Entry, msg: String) {
+    set(&e.item_id, true, |x| {
+        x.status = Status::Failed;
+        x.error = Some(msg.clone());
+    });
+    emit(Event::Failed(e.name.clone(), msg));
+}
+
+async fn worker() {
+    let notify = WAKE.get_or_init(tokio::sync::Notify::new);
+    let mut was_busy = false;
+    loop {
+        // Offline positions first: they're small.
+        flush_progress().await;
+        let next = with(|s| {
+            if !s.loaded || s.index.unreadable {
+                return None;
+            }
+            let now = Instant::now();
+            let mut q: Vec<&Entry> = s.entries.iter().filter(|e| e.status == Status::Queued && s.attempts.get(&e.item_id).is_none_or(|(_, at)| *at <= now)).collect();
+            q.sort_by_key(|e| e.added_at);
+            q.first().map(|e| (*e).clone())
+        });
+        let any_queued = busy_now();
+        if let Some(entry) = next {
+            was_busy = true;
+            let wifi_only = prefs::read_fresh().download_wifi_only;
+            let net = tokio::task::spawn_blocking(network::state).await.unwrap_or(Net::Unmetered);
+            let blocked = net == Net::Offline || (wifi_only && net == Net::Metered);
+            if !blocked {
+                if !accounts::list().iter().any(|a| a.key() == entry.account_key) {
+                    fail(&entry, t("Account was signed out").into());
+                    continue;
+                }
+                match client_for_key(&entry.account_key) {
+                    // JellyCtrl restarted with the app lock on: the sign-in stays sealed until you unlock.
+                    None if lock::enabled() && !lock::is_open() => {}
+                    None => {
+                        fail(&entry, t("Account token unavailable").into());
+                        continue;
+                    }
+                    Some(client) => {
+                        run_one(entry, client).await;
+                        continue;
+                    }
+                }
+            }
+        } else if was_busy && !any_queued {
+            was_busy = false;
+            // Nothing left: let go of the sign-ins the queue held.
+            with(|s| s.clients.clear());
+            emit(Event::Idle);
+        }
+        let _ = tokio::time::timeout(Duration::from_secs(if any_queued { 20 } else { 120 }), notify.notified()).await;
+    }
+}
+
+async fn run_one(entry: Entry, client: Client) {
+    let id = entry.item_id.clone();
+    set(&id, true, |e| {
+        e.status = Status::Running;
+        e.error = None;
+    });
+    emit(Event::Changed);
+    let (e2, c2) = (entry.clone(), client.clone());
+    let task = tokio::spawn(async move { download(&e2, &c2).await });
+    with(|s| s.current = Some((id.clone(), task.abort_handle())));
+    let r = task.await;
+    with(|s| s.current = None);
+    match r {
+        // Stopped on purpose (cancel / delete): the entry is already gone.
+        Err(_) => {}
+        Ok(Ok(())) => {
+            with(|s| s.attempts.remove(&id));
+            emit(Event::Finished(entry.name.clone()));
+        }
+        Ok(Err(Outcome::Fail(msg))) => fail(&entry, msg),
+        Ok(Err(Outcome::Retry(msg))) => {
+            let tries = with(|s| {
+                let a = s.attempts.entry(id.clone()).or_insert((0, Instant::now()));
+                a.0 += 1;
+                a.1 = Instant::now() + Duration::from_secs(15 * (1u64 << a.0.min(5)));
+                a.0
+            });
+            if tries >= MAX_ATTEMPTS {
+                fail(&entry, msg);
+            } else {
+                set(&id, true, |e| {
+                    e.status = Status::Queued;
+                    e.error = Some(msg.clone());
+                });
+            }
+        }
+    }
+    emit(Event::Changed);
+}
+
+enum Outcome {
+    Fail(String),
+    Retry(String),
+}
+
+async fn download(entry: &Entry, client: &Client) -> Result<(), Outcome> {
+    use futures_util::StreamExt;
+    use tokio::io::AsyncWriteExt;
+    let id = &entry.item_id;
+    let item = entry.item();
+    let _ = std::fs::create_dir_all(dir());
+    // Poster, best effort.
+    if let Some(p) = entry.poster_file.as_deref().and_then(safe_file) {
+        if !p.exists() {
+            let url = client.primary_image(&item, 500).unwrap_or_else(|| client.image_url(id, "Primary", None, Some(500), None));
+            if let Ok(b) = client.get_bytes(&url).await {
+                let _ = std::fs::write(&p, b);
+            }
+        }
+    }
+    let target = safe_file(&entry.file_name).ok_or_else(|| Outcome::Fail(t("Invalid file name").into()))?;
+    let base = entry.file_name.rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or_else(|| entry.file_name.clone());
+    let part = safe_file(&format!("{base}.{}.part", plan::part_tag(entry.bitrate))).ok_or_else(|| Outcome::Fail(t("Invalid file name").into()))?;
+    delete_parts(entry, Some(&part));
+    let converted = entry.converted();
+    // A conversion is made on the fly, so it can't continue mid-file.
+    if converted {
+        let _ = std::fs::remove_file(&part);
+    }
+    let session = uuid::Uuid::new_v4().simple().to_string();
+    let p = prefs::read_fresh();
+    let limit = p.download_limit_gb as i64 * GIB;
+    let others: i64 = with(|s| s.entries.iter().filter(|e| e.item_id != *id && e.status == Status::Done).map(|e| e.total_bytes).sum());
+    let expected = plan::expected_bytes(&item, entry.bitrate);
+    let limit_gb = p.download_limit_gb;
+    let limit_msg = move || f("Not enough room: downloads may use {a0} (Settings > Downloads)", &[("a0", &f("{a0} GB", &[("a0", &limit_gb)]))]);
+    if plan::exceeds_limit(others, expected, limit) {
+        return Err(Outcome::Fail(limit_msg()));
+    }
+    let result = async {
+        let existing = std::fs::metadata(&part).map(|m| m.len() as i64).unwrap_or(0);
+        let url = plan::media_url(client, &item, entry.bitrate, &session);
+        let mut req = client.authorize(crate::api::http().get(&url), &url, false).map_err(|e| Outcome::Fail(crate::ui::util::humanize(&e)))?;
+        if existing > 0 {
+            req = req.header("Range", format!("bytes={existing}-"));
+        }
+        let resp = req.send().await.map_err(|e| Outcome::Retry(crate::ui::util::humanize(&e.into())))?;
+        let code = resp.status().as_u16();
+        if !(200..300).contains(&code) {
+            let msg = f("Server returned {a0}", &[("a0", &code)]);
+            return Err(if code >= 500 || code == 429 { Outcome::Retry(msg) } else { Outcome::Fail(msg) });
+        }
+        let resumed = code == 206 && existing > 0;
+        let start = if resumed { existing } else { 0 };
+        // Conversions have no known length: estimated from the bitrate.
+        let total = resp.content_length().map(|l| l as i64 + start).filter(|l| *l > 0).unwrap_or(expected);
+        set(id, true, |e| {
+            e.total_bytes = total;
+            e.downloaded_bytes = start;
+        });
+        let mut file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(resumed)
+            .truncate(!resumed)
+            .open(&part)
+            .await
+            .map_err(|_| Outcome::Fail(t("Could not save file").into()))?;
+        let mut written = start;
+        let mut last = Instant::now() - Duration::from_secs(5);
+        let mut stream = resp.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            let chunk = match chunk {
+                Ok(c) => c,
+                Err(e) => {
+                    let _ = file.flush().await;
+                    let w = written;
+                    set(id, true, |e| e.downloaded_bytes = w);
+                    return Err(Outcome::Retry(crate::ui::util::humanize(&e.into())));
+                }
+            };
+            file.write_all(&chunk).await.map_err(|_| Outcome::Fail(t("Could not save file").into()))?;
+            written += chunk.len() as i64;
+            if limit > 0 && others + written > limit {
+                drop(file);
+                let _ = std::fs::remove_file(&part);
+                return Err(Outcome::Fail(limit_msg()));
+            }
+            if last.elapsed() > Duration::from_secs(1) {
+                last = Instant::now();
+                let w = written;
+                set(id, false, |e| {
+                    e.downloaded_bytes = w;
+                    e.total_bytes = e.total_bytes.max(w);
+                });
+                let tot = total.max(w);
+                emit(Event::Progress(entry.name.clone(), if tot > 0 { (w as f64 / tot as f64).min(0.99) } else { 0.0 }, w, tot));
+                emit(Event::Changed);
+            }
+        }
+        file.flush().await.map_err(|_| Outcome::Fail(t("Could not save file").into()))?;
+        drop(file);
+        let _ = std::fs::remove_file(&target);
+        std::fs::rename(&part, &target).map_err(|_| Outcome::Fail(t("Could not save file").into()))?;
+        let subs = if plan::is_audio(&item) { vec![] } else { save_subtitles(client, &item, &base, converted).await };
+        let size = std::fs::metadata(&target).map(|m| m.len() as i64).unwrap_or(written);
+        set(id, true, |e| {
+            e.status = Status::Done;
+            e.downloaded_bytes = size;
+            e.total_bytes = size;
+            e.subtitles = subs;
+            e.error = None;
+        });
+        Ok(())
+    }
+    .await;
+    if converted {
+        // The server stops converting as soon as the download ends.
+        client.stop_encoding(&session).await;
+    }
+    result
+}
+
+/// Saves the text subtitles that go with a video (best effort: one that fails is skipped).
+async fn save_subtitles(client: &Client, item: &Item, base: &str, converted: bool) -> Vec<DownloadedSub> {
+    let Some(source) = item.media_sources.first() else { return vec![] };
+    let source_id = source.id.clone().unwrap_or_else(|| item.id.clone());
+    let mut out = vec![];
+    for s in plan::subtitles_to_fetch(Some(source), converted) {
+        let Some(format) = plan::subtitle_format(s.codec.as_deref()) else { continue };
+        let name = format!("{base}.sub{}.{format}", s.index);
+        let Some(file) = safe_file(&name) else { continue };
+        let Ok(bytes) = client.get_bytes(&plan::subtitle_url(client, &item.id, &source_id, s.index, format)).await else { continue };
+        if bytes.len() > plan::MAX_SUBTITLE_BYTES || std::fs::write(&file, bytes).is_err() {
+            continue;
+        }
+        out.push(DownloadedSub {
+            index: s.index,
+            codec: format.into(),
+            language: s.language.clone(),
+            title: s.display_title.clone().or(s.title.clone()),
+            file_name: name,
+            is_default: s.is_default,
+            is_forced: s.is_forced,
+        });
+    }
+    out
+}
+
+/// Sends the positions of downloads watched offline, for every account whose sign-in can be read.
+async fn flush_progress() {
+    let pending = with(|s| if s.progress.unreadable { vec![] } else { s.pending.clone() });
+    if pending.is_empty() {
+        return;
+    }
+    let list = accounts::list();
+    for p in pending {
+        let sent = match list.iter().find(|a| a.key() == p.account_key) {
+            // Signed out: nothing more to do.
+            None => true,
+            Some(acc) => {
+                // The app lock keeps the sign-in sealed until you unlock: try again later.
+                let Some(client) = accounts::client_for(acc) else { continue };
+                match plan::progress_update(&p) {
+                    None => true,
+                    Some((pos, played)) => {
+                        let at = gtk::glib::DateTime::from_unix_utc(p.at / 1000).ok().and_then(|d| d.format_iso8601().ok()).map(|s| s.to_string()).unwrap_or_default();
+                        let mut body = json!({"PlaybackPositionTicks": pos, "LastPlayedDate": at});
+                        if played {
+                            body["Played"] = json!(true);
+                        }
+                        let uid = client.user_id.clone().unwrap_or_default();
+                        match client.post_unit(&format!("UserItems/{}/UserData", p.item_id), &Q::new().s("userId", uid), Some(&body)).await {
+                            Ok(()) => true,
+                            // The item is gone, or this account can't change it: nothing more to do.
+                            Err(e) => e.downcast_ref::<crate::api::ApiError>().is_some_and(|a| matches!(a.status, 400 | 403 | 404)),
+                        }
+                    }
+                }
+            }
+        };
+        if sent {
+            with(|s| {
+                s.pending.retain(|x| !(x.account_key == p.account_key && x.item_id == p.item_id && x.at == p.at));
+                save_progress(s);
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ep(s: i32, e: i32, played: bool) -> Item {
+        Item {
+            id: format!("{s}-{e}"),
+            kind: Some("Episode".into()),
+            parent_index_number: Some(s),
+            index_number: Some(e),
+            user_data: Some(crate::api::models::UserItemData { played, ..Default::default() }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn next_unwatched_after_last_watched() {
+        let eps = vec![ep(1, 1, true), ep(1, 2, false), ep(1, 3, true), ep(1, 4, false), ep(2, 1, false), ep(0, 1, false)];
+        let ids: Vec<String> = plan::next_unwatched(&eps, 2).into_iter().map(|e| e.id).collect();
+        assert_eq!(ids, ["1-4", "2-1"]);
+    }
+
+    #[test]
+    fn progress_rules() {
+        let p = |pos| PendingProgress { account_key: "a".into(), item_id: "i".into(), position_ticks: pos, runtime_ticks: Some(1000), at: 0 };
+        assert_eq!(plan::progress_update(&p(10)), None);
+        assert_eq!(plan::progress_update(&p(500)), Some((500, false)));
+        assert_eq!(plan::progress_update(&p(950)), Some((0, true)));
+    }
+
+    #[test]
+    fn safe_names() {
+        assert!(safe_file("../x").is_none());
+        assert!(safe_file("abc.mkv").is_some());
+        assert_eq!(local_base_name("x").len(), 32);
+    }
+
+    #[test]
+    fn entry_json_matches_android() {
+        let e = Entry { item_id: "i".into(), status: Status::Done, ..Default::default() };
+        let j = serde_json::to_string(&e).unwrap();
+        assert!(j.contains("\"itemId\":\"i\"") && j.contains("\"status\":\"DONE\""));
+    }
+}
