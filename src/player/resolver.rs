@@ -33,6 +33,8 @@ pub enum SubSelection {
 #[derive(Clone, Debug)]
 pub struct Resolved {
     pub url: String,
+    /// A server-converted HLS stream (GStreamer finds that out itself; kept as Android has it).
+    #[allow(dead_code)]
     pub is_hls: bool,
     /// DirectPlay, DirectStream or Transcode.
     pub play_method: String,

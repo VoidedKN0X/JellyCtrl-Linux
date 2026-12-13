@@ -932,10 +932,6 @@ impl Player {
         self.play_index(i + 1, None, None, None, None);
     }
 
-    pub fn has_previous(&self) -> bool {
-        self.queue_index.get() > 0
-    }
-
     pub fn play_previous(self: &Rc<Self>) {
         if self.sync_active.get() {
             let Some(id) = self.sync_item.borrow().clone() else { return };

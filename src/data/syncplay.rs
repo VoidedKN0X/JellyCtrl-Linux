@@ -275,6 +275,7 @@ fn toast(text: &str) {
 pub fn handle(kind: &str, data: &Value) {
     match kind {
         "SyncPlayCommand" => {
+            tracing::debug!("syncplay command: {}", data.get("Command").and_then(|v| v.as_str()).unwrap_or(""));
             let Ok(cmd) = serde_json::from_value::<SyncCommand>(data.clone()) else { return };
             if same_id(Some(&cmd.group_id), group().as_ref().map(|g| g.group_id.as_str())) {
                 if let Some(p) = crate::player::active() {
@@ -291,6 +292,7 @@ pub fn handle(kind: &str, data: &Value) {
 }
 
 fn on_group_update(kind: &str, data: Value) {
+    tracing::debug!("syncplay: {kind}");
     match kind {
         "GroupJoined" => {
             if let Ok(g) = serde_json::from_value::<SyncGroup>(data) {
