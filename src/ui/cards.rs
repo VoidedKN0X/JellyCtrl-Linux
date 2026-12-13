@@ -61,7 +61,8 @@ pub fn artwork(client: &Client, item: &Item, width: i32, landscape: bool) -> gtk
 
 /// A poster card. `width` in pixels; `subtitle` replaces the usual second line when set.
 pub fn poster_card(win: &Window, client: &Client, item: &Item, width: i32, landscape: bool, subtitle: Option<String>, on_long: Option<Rc<dyn Fn()>>) -> gtk::Button {
-    let b = gtk::Button::builder().css_classes(["card-button", "flat"]).build();
+    // Not expanding: the artwork's picture expands inside its frame, which mustn't stretch a lone card.
+    let b = gtk::Button::builder().css_classes(["card-button", "flat"]).hexpand(false).vexpand(false).build();
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     col.set_size_request(width, -1);
     col.append(&artwork(client, item, width, landscape));

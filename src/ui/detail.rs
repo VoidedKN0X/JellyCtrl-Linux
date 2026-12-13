@@ -413,6 +413,7 @@ fn hero(win: &Window, c: &Client, item: &Item) -> gtk::Widget {
     info.set_margin_bottom(12);
     if matches!(item.kind(), "Episode" | "Season") {
         let l = widgets::label(item.series_name.as_deref().unwrap_or(""));
+        l.set_ellipsize(gtk::pango::EllipsizeMode::None);
         l.add_css_class("accent-text");
         let b = gtk::Button::builder().child(&l).css_classes(["flat", "section-button"]).halign(gtk::Align::Start).build();
         if let Some(sid) = item.series_id.clone() {
@@ -462,6 +463,7 @@ fn square_header(win: &Window, c: &Client, item: &Item) -> gtk::Widget {
         let artist = item.album_artists.first().cloned();
         let name = artist.as_ref().and_then(|a| a.name.clone()).or(item.album_artist.clone()).unwrap_or_default();
         let l = widgets::label(&name);
+        l.set_ellipsize(gtk::pango::EllipsizeMode::None);
         l.add_css_class("accent-text");
         let b = gtk::Button::builder().child(&l).css_classes(["flat", "section-button"]).halign(gtk::Align::Center).build();
         if let Some(id) = artist.and_then(|a| a.id) {

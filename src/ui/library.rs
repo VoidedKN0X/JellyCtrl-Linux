@@ -92,8 +92,9 @@ fn content(win: &Window, views: Vec<Item>) -> gtk::Widget {
             info.append(&gtk::Label::builder().label(v.name()).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-2"]).build());
             info.set_can_target(false);
             art.add_overlay(&info);
-            let aspect = gtk::AspectFrame::builder().ratio(16.0 / 9.0).obey_child(false).child(&art).build();
-            let b = gtk::Button::builder().child(&aspect).css_classes(["card-button", "flat"]).build();
+            // At least 280 wide (16:9), so phones get one tile a row and tablets several.
+            art.set_size_request(280, 180);
+            let b = gtk::Button::builder().child(&art).css_classes(["card-button", "flat"]).build();
             let (w, it) = (win.clone(), v.clone());
             b.connect_clicked(move |_| crate::ui::nav::open_item(&w, &it));
             tiles.append(&b);

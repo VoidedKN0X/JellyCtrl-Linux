@@ -143,5 +143,9 @@ pub fn tab(win: &Window) -> gtk::Widget {
             }
         });
     });
+    // For checking on a device: JELLYCTRL_SEARCH=<text> searches straight away.
+    if let Ok(q) = std::env::var("JELLYCTRL_SEARCH") {
+        entry.set_text(&q);
+    }
     col.upcast()
 }
