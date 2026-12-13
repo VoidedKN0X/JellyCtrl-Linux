@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Edit metadata (EditMetadataScreen in AdminMiscScreens.kt): title, sort title, overview, year,
+//! date, rating, scores, genres, tags and studios. The item's full JSON goes back to the server
+//! with only these changed, so every other field is kept.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use gtk::glib;
+use serde_json::{Value, json};
+
+use super::{client, humanize_key, loader, page, run};
+use crate::i18n::{f, t};
+use crate::ui::widgets::{self, Group};
+use crate::ui::window::Window;
+
+pub const KEYS: [&str; 12] = ["Name", "OriginalTitle", "SortName", "Overview", "ProductionYear", "PremiereDate", "OfficialRating", "CommunityRating", "CriticRating", "Genres", "Tags", "Studios"];
+const LISTS: [&str; 3] = ["Genres", "Tags", "Studios"];
+
+/// The text shown for each field.
+pub fn field_texts(raw: &Value) -> HashMap<String, String> {
+    KEYS.iter()
+        .map(|k| {
+            let s = match raw.get(*k) {
+                Some(Value::Array(a)) => a.iter().map(|e| e.get("Name").and_then(|n| n.as_str()).map(str::to_string).or_else(|| e.as_str().map(str::to_string)).unwrap_or_default()).collect::<Vec<_>>().join(", "),
+                Some(Value::String(s)) => s.clone(),
+                Some(Value::Null) | None => String::new(),
+                Some(v) => v.to_string(),
+            };
+            (k.to_string(), s)
+        })
+        .collect()
+}
+
+fn list(s: &str) -> Vec<String> {
+    s.split(',').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string).collect()
+}
+
+fn opt(s: &str) -> Value {
+    if s.trim().is_empty() { Value::Null } else { json!(s) }
+}
+
+/// `raw` with the edited fields set (withValues): blanks become null, numbers parsed, lists split.
+pub fn updated_item(raw: &Value, f: &HashMap<String, String>) -> Value {
+    let get = |k: &str| f.get(k).cloned().unwrap_or_default();
+    let mut out = raw.clone();
+    if !out.is_object() {
+        out = json!({});
+    }
+    let m = out.as_object_mut().unwrap();
+    m.insert("Name".into(), json!(get("Name")));
+    m.insert("OriginalTitle".into(), opt(&get("OriginalTitle")));
+    m.insert("SortName".into(), opt(&get("SortName")));
+    m.insert("Overview".into(), json!(get("Overview")));
+    m.insert("ProductionYear".into(), get("ProductionYear").trim().parse::<i64>().map(|y| json!(y)).unwrap_or(Value::Null));
+    m.insert("PremiereDate".into(), opt(&get("PremiereDate")));
+    m.insert("OfficialRating".into(), opt(&get("OfficialRating")));
+    m.insert("CommunityRating".into(), get("CommunityRating").trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| json!(x)).unwrap_or(Value::Null));
+    m.insert("CriticRating".into(), get("CriticRating").trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| json!(x)).unwrap_or(Value::Null));
+    m.insert("Genres".into(), json!(list(&get("Genres"))));
+    m.insert("Tags".into(), json!(list(&get("Tags"))));
+    m.insert("Studios".into(), Value::Array(list(&get("Studios")).into_iter().map(|s| json!({"Name": s})).collect()));
+    out
+}
+
+/// Edit an item's metadata (admins).
+pub fn edit_metadata(win: &Window, id: &str) {
+    let id = id.to_string();
+    let w = win.clone();
+    let id2 = id.clone();
+    let (stack, _) = loader(
+        move || {
+            let id = id2.clone();
+            async move { client()?.item_raw(&id).await }
+        },
+        move |raw, _| form(&w, &id, raw),
+    );
+    let (pg, _) = page(t("Edit metadata"), &stack, false);
+    win.push(&pg);
+}
+
+fn form(win: &Window, id: &str, raw: Value) -> gtk::Widget {
+    let texts = field_texts(&raw);
+    let body = widgets::column();
+    let g = Group::new(None);
+    let mut entries: Vec<(String, adw::EntryRow)> = vec![];
+    let overview = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).top_margin(10).bottom_margin(10).left_margin(12).right_margin(12).css_classes(["metadata-overview"]).build();
+    overview.buffer().set_text(texts.get("Overview").map(String::as_str).unwrap_or(""));
+    for k in KEYS {
+        if k == "Overview" {
+            continue;
+        }
+        let title = if LISTS.contains(&k) { f("{a0} (comma separated)", &[("a0", &humanize_key(k))]) } else { humanize_key(k) };
+        let e = adw::EntryRow::builder().title(glib::markup_escape_text(&title)).text(texts.get(k).map(String::as_str).unwrap_or("")).build();
+        if matches!(k, "ProductionYear" | "CommunityRating" | "CriticRating") {
+            e.set_input_purpose(gtk::InputPurpose::Number);
+        }
+        g.add(&e);
+        entries.push((k.to_string(), e));
+        if k == "SortName" {
+            // The overview follows the titles, as on Android.
+            let row = gtk::Box::new(gtk::Orientation::Vertical, 4);
+            row.set_margin_top(8);
+            row.set_margin_bottom(8);
+            row.append(&gtk::Label::builder().label(humanize_key("Overview")).xalign(0.0).margin_start(12).css_classes(["caption", "dim-label"]).build());
+            overview.set_size_request(-1, 120);
+            row.append(&overview);
+            g.add(&row);
+        }
+    }
+    body.append(&g.root);
+    let save = widgets::cta(t("Save"), None, |_| {});
+    save.set_margin_start(16);
+    save.set_margin_end(16);
+    save.set_margin_top(18);
+    body.append(&save);
+    let entries = Rc::new(entries);
+    let (w, id, me) = (win.clone(), id.to_string(), body.downgrade());
+    save.connect_clicked(move |_| {
+        let mut fields: HashMap<String, String> = entries.iter().map(|(k, e)| (k.clone(), e.text().to_string())).collect();
+        let b = overview.buffer();
+        fields.insert("Overview".into(), b.text(&b.start_iter(), &b.end_iter(), false).to_string());
+        let updated = updated_item(&raw, &fields);
+        let Ok(c) = client() else { return };
+        let (id, w2, me) = (id.clone(), w.clone(), me.clone());
+        run(&w, async move { c.update_item(&id, &updated).await }, Some(t("Saved")), move || {
+            // Close the editor if it's still on screen.
+            if me.upgrade().is_some_and(|b| b.is_mapped()) {
+                w2.pop();
+            }
+        });
+    });
+    body.upcast()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edits_keep_other_fields() {
+        let raw = json!({
+            "Id": "abc", "Name": "Old", "SortName": "old", "ProductionYear": 1999, "CommunityRating": 7.5,
+            "Genres": ["Drama"], "Studios": [{"Name": "A", "Id": "1"}], "ProviderIds": {"Tmdb": "603"}, "LockedFields": ["Name"]
+        });
+        let texts = field_texts(&raw);
+        assert_eq!(texts["Studios"], "A");
+        assert_eq!(texts["ProductionYear"], "1999");
+        assert_eq!(texts["OriginalTitle"], "");
+        let mut f = texts.clone();
+        f.insert("Name".into(), "New".into());
+        f.insert("SortName".into(), "".into());
+        f.insert("Genres".into(), "Drama, Thriller,".into());
+        f.insert("Studios".into(), "A, B".into());
+        f.insert("CommunityRating".into(), "8".into());
+        let u = updated_item(&raw, &f);
+        assert_eq!(u["Name"], json!("New"));
+        assert_eq!(u["SortName"], Value::Null);
+        assert_eq!(u["Genres"], json!(["Drama", "Thriller"]));
+        assert_eq!(u["Studios"], json!([{"Name": "A"}, {"Name": "B"}]));
+        assert_eq!(u["CommunityRating"], json!(8.0));
+        assert_eq!(u["ProductionYear"], json!(1999));
+        assert_eq!(u["ProviderIds"], json!({"Tmdb": "603"}));
+        assert_eq!(u["LockedFields"], json!(["Name"]));
+        assert_eq!(u["Id"], json!("abc"));
+    }
+}

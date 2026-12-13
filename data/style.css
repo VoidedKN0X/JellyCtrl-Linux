@@ -112,3 +112,11 @@ button.user-pick { padding: 4px; border-radius: 14px; }
 button.avatar-button { padding: 0; }
 button.avatar-button avatar { border-radius: 12px; }
 .mini-slot > * { margin: 0 12px 8px 12px; }
+
+/* admin */
+button.admin-fab { min-height: 52px; padding: 0 20px; border-radius: 18px; font-weight: 700; background: var(--accent-bg-color); color: var(--accent-fg-color); box-shadow: none; }
+button.admin-round { min-width: 52px; min-height: 52px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); }
+textview.log-view, textview.log-view text { background: transparent; font-size: 0.78em; }
+textview.metadata-overview, textview.metadata-overview text { background: var(--ctrl-raised); border-radius: 12px; }
+row.plugin-problem .subtitle { color: var(--error-color); }
+.art.session-art { border-radius: 10px; }
