@@ -45,10 +45,17 @@ pub fn open_target(win: &Window, target: &str) {
         "you" => you::open(win),
         "settings" => settings::open(win),
         "home-layout" => home_layout::open(win),
+        "backup-save" => backup::save(win),
+        "backup-restore" => backup::restore(win),
         "accounts" => you::accounts_page(win),
         "quick-connect" => you::quick_connect(win),
         "downloads" => downloads::open(win),
         "download" if !arg.is_empty() => downloads::test_download(win, arg),
+        // offline-position/<id>/<ticks>: as if the download was watched offline that far.
+        "offline-position" if !arg.is_empty() => {
+            crate::data::downloads::save_offline_progress(arg, parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(0), false);
+            downloads::open(win)
+        }
         "favorites" => favorites::open(win),
         "livetv" => livetv::open(win),
         "remote" => remote::open(win),

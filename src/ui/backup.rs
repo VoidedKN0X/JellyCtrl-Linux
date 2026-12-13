@@ -340,7 +340,7 @@ fn now_iso() -> String {
     gtk::glib::DateTime::now_local().ok().and_then(|d| d.format_iso8601().ok()).map(|s| s.to_string()).unwrap_or_default()
 }
 
-fn save(win: &Window) {
+pub fn save(win: &Window) {
     let d = gtk::FileDialog::builder().title(t("Save settings to a file")).modal(true).build();
     let date = gtk::glib::DateTime::now_local().ok().and_then(|d| d.format("%Y-%m-%d").ok()).map(|s| s.to_string()).unwrap_or_default();
     d.set_initial_name(Some(&format!("jellyctrl-settings-{date}.json")));
@@ -353,7 +353,7 @@ fn save(win: &Window) {
     });
 }
 
-fn restore(win: &Window) {
+pub fn restore(win: &Window) {
     let filter = gtk::FileFilter::new();
     filter.add_mime_type("application/json");
     filter.add_pattern("*.json");
