@@ -65,7 +65,7 @@ fn content(win: &Window, views: Vec<Item>) -> gtk::Widget {
     let w = win.clone();
     group.add(&widgets::nav_row(t("Favourites"), None, Some("starred-symbolic"), move || crate::ui::favorites::open(&w)));
     let w = win.clone();
-    group.add(&widgets::nav_row(t("Downloads"), None, Some("folder-download-symbolic"), move || crate::ui::downloads::open(&w)));
+    group.add(&widgets::nav_row(t("Downloads"), crate::ui::downloads::summary().as_deref(), Some("folder-download-symbolic"), move || crate::ui::downloads::open(&w)));
     body.append(&group.root);
     if views.is_empty() {
         body.append(&widgets::empty("folder-videos-symbolic", t("No libraries yet"), Some(t("Libraries you have access to will show up here."))));
