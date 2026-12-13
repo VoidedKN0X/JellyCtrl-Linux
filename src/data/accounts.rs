@@ -239,8 +239,8 @@ fn activate(acc: &Account) {
 
 /// Saves a new sign-in and makes it the account in use.
 pub fn add_account(server_url: &str, server_name: &str, auth: &AuthenticationResult, device_id: &str) -> anyhow::Result<Account> {
-    let user = auth.user.as_ref().ok_or_else(|| anyhow::anyhow!("{}", t("The server returned no user")))?;
-    let token = auth.access_token.as_deref().ok_or_else(|| anyhow::anyhow!("{}", t("The server returned no access token")))?;
+    let user = auth.user.as_ref().ok_or_else(|| anyhow::anyhow!("{}", t("Server returned no user")))?;
+    let token = auth.access_token.as_deref().ok_or_else(|| anyhow::anyhow!("{}", t("Server returned no access token")))?;
     let account = Account {
         server_id: auth.server_id.clone().or(user.server_id.clone()).unwrap_or_else(|| server_url.to_string()),
         server_name: server_name.to_string(),

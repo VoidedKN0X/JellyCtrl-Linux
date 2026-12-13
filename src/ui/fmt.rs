@@ -124,7 +124,7 @@ pub fn subtitle_line(item: &Item) -> Option<String> {
         }
         "Season" => item.series_name.clone().unwrap_or_default(),
         "Series" => match item.production_year {
-            Some(y) if item.status.as_deref() == Some("Continuing") => f("{a0} – present", &[("a0", &y)]),
+            Some(y) if item.status.as_deref() == Some("Continuing") => f("{a0} - Present", &[("a0", &y)]),
             Some(y) => match item.end_date.as_deref().map(|d| d.chars().take(4).collect::<String>()) {
                 Some(e) if e != y.to_string() && !e.is_empty() => format!("{y} – {e}"),
                 _ => y.to_string(),
@@ -186,9 +186,9 @@ pub fn air_day(iso: Option<&str>) -> Option<String> {
     let b = glib::DateTime::from_utc(today.year(), today.month(), today.day_of_month(), 0, 0, 0.0).ok()?;
     let days = (a.to_unix() - b.to_unix()) / 86_400;
     Some(match days {
-        -1 => t("Yesterday").into(),
-        0 => t("Today").into(),
-        1 => t("Tomorrow").into(),
+        -1 => t("yesterday").into(),
+        0 => t("today").into(),
+        1 => t("tomorrow").into(),
         _ => a.format("%a %-d %b").ok()?.to_string(),
     })
 }

@@ -159,7 +159,7 @@ pub fn refresh() {
 
 fn content(win: &Window, client: &Client, d: HomeData) -> gtk::Widget {
     if d.views.is_empty() {
-        return widgets::empty("folder-videos-symbolic", t("No libraries yet"), Some(t("This account can't see any libraries. Ask your server's admin to give it access, or add libraries in the server dashboard."))).upcast();
+        return widgets::empty("folder-videos-symbolic", t("No libraries yet"), Some(t("This account can't see any libraries. An admin can give access in the server dashboard."))).upcast();
     }
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     body.set_margin_bottom(32 + widgets::BOTTOM_CLEARANCE);
@@ -212,7 +212,7 @@ fn content(win: &Window, client: &Client, d: HomeData) -> gtk::Widget {
         }
     }
     if sections.is_empty() {
-        body.append(&widgets::empty("folder-videos-symbolic", t("Every row is switched off"), Some(t("Turn rows back on in Settings › Home screen."))));
+        body.append(&widgets::empty("folder-videos-symbolic", t("Every row is switched off"), Some(t("Pick what Home shows under your profile picture › Settings › Home screen."))));
     }
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&body).build();
     // Pull down at the top to refresh.
@@ -291,7 +291,7 @@ fn featured(win: &Window, client: &Client, items: &[Item]) -> gtk::Widget {
         info.set_margin_start(18);
         info.set_margin_end(18);
         info.set_margin_bottom(18);
-        let lab = widgets::label(&f("Featured · {a0} of {a1}", &[("a0", &(i + 1)), ("a1", &n)]));
+        let lab = widgets::label(&f("NEW · {a0} OF {a1}", &[("a0", &(i + 1)), ("a1", &n)]));
         lab.add_css_class("accent-text");
         info.append(&lab);
         match client.logo_image(item, 800) {
