@@ -39,7 +39,7 @@ pub fn open_target(win: &Window, target: &str) {
         "home" | "search" | "library" if parts.len() == 1 => win.select_tab(parts[0]),
         "item" if !arg.is_empty() => detail::open(win, arg),
         "library" => library::open_library(win, arg, parts.get(2).copied().unwrap_or(""), parts.get(3).copied()),
-        "play" if !arg.is_empty() => crate::player::play(win, arg, None),
+        "play" if !arg.is_empty() => crate::player::play(win, arg, parts.get(2).and_then(|m| m.parse().ok())),
         "you" => you::open(win),
         "settings" => settings::open(win),
         "downloads" => downloads::open(win),

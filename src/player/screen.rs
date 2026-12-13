@@ -14,7 +14,7 @@ use gtk::{gdk, glib};
 use super::{Player, ResizeMode, SLEEP_AT_END};
 use crate::api::models::ticks_to_ms;
 use crate::data::{accounts, prefs};
-use crate::i18n::{f, p, t};
+use crate::i18n::{f, t};
 use crate::rt;
 use crate::ui::fmt;
 use crate::ui::widgets;
@@ -143,6 +143,13 @@ pub fn show(p: &Rc<Player>) {
                 match which.as_str() {
                     "tracks" => tracks_sheet(&p),
                     "options" => settings_sheet(&p),
+                    "scrub" => {
+                        if let Some(ui) = ui_of_player(&p) {
+                            poke(&ui);
+                            ui.sheet_open.set(true);
+                            ui.seek.set_value(30_000.0);
+                        }
+                    }
                     _ => chapters_sheet(&p),
                 }
             }
@@ -472,7 +479,7 @@ fn wire(p: &Rc<Player>, ui: &Ui, back: gtk::Button, options: gtk::Button, rew: g
             }
         });
     }
-    ui.picture.add_controller(tap);
+    ui.root.add_controller(tap);
     // Drag: up and down for the volume, sideways to seek (a full width is three minutes).
     let drag = gtk::GestureDrag::new();
     let mode = Rc::new(Cell::new(0u8));
@@ -535,7 +542,7 @@ fn wire(p: &Rc<Player>, ui: &Ui, back: gtk::Button, options: gtk::Button, rew: g
             }
         });
     }
-    ui.picture.add_controller(drag);
+    ui.root.add_controller(drag);
 
     // Keyboard: space plays and pauses, arrows skip, Escape leaves.
     let keys = gtk::EventControllerKey::new();
@@ -634,9 +641,16 @@ fn show_preview(p: &Rc<Player>, ms: i64, preview: &gtk::Box, pic: &gtk::Picture,
     let pic = pic.clone();
     rt::spawn_local(async move {
         let u2 = url.clone();
-        let Ok(bytes) = rt::run(async move { c.get_bytes(&u2).await }).await else { return };
+        let bytes = match rt::run(async move { c.get_bytes(&u2).await }).await {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::debug!("trickplay: {e}");
+                return;
+            }
+        };
         let loader = gtk::gdk_pixbuf::PixbufLoader::new();
         if loader.write(&bytes).is_err() || loader.close().is_err() {
+            tracing::debug!("trickplay: not a picture ({} bytes)", bytes.len());
             return;
         }
         let Some(pb) = loader.pixbuf() else { return };
@@ -1139,9 +1153,4 @@ fn settings_sheet(p: &Rc<Player>) {
     }
     body.append(&lb);
     let _ = sheet(p, t("Playback options"), &body);
-}
-
-#[allow(dead_code)]
-fn people(n: i64) -> String {
-    p("{n} person", "{n} people", n, &[])
 }

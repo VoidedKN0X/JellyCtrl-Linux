@@ -207,6 +207,10 @@ fn open(win: &Window, args: Args) {
         closed: Cell::new(false),
         inhibit: Cell::new(0),
     });
+    // For checking on a device: JELLYCTRL_MAX_BITRATE=1000000 makes the server convert.
+    if let Some(b) = std::env::var("JELLYCTRL_MAX_BITRATE").ok().and_then(|v| v.parse::<i64>().ok()) {
+        p.max_bitrate_override.set(Some(b));
+    }
     ACTIVE.with(|a| a.replace(Some(p.clone())));
     {
         let w = Rc::downgrade(&p);
@@ -657,7 +661,15 @@ impl Player {
         }
     }
 
-    fn start_engine(&self, resolved: Resolved, start_ms: i64) {
+    fn start_engine(&self, mut resolved: Resolved, start_ms: i64) {
+        // For checking on a device: JELLYCTRL_TEST_SUB=/path/file.srt side-loads that subtitle file.
+        if let Some(path) = std::env::var("JELLYCTRL_TEST_SUB").ok().filter(|_| resolved.external_subs.is_empty()) {
+            let url = gtk::glib::filename_to_uri(&path, None).map(|u| u.to_string()).unwrap_or_default();
+            resolved.source.media_streams.push(MediaStream { kind: Some("Subtitle".into()), index: 999, codec: Some("srt".into()), display_title: Some("Test".into()), is_external: true, delivery_method: Some("External".into()), ..Default::default() });
+            resolved.external_subs.push(ExternalSub { jellyfin_index: 999, url, codec: Some("srt".into()), language: None, title: Some("Test".into()) });
+            resolved.subtitle = SubSelection::External(999);
+            resolved.subtitle_index = Some(999);
+        }
         self.sync_report_stall();
         let paused = self.sync_active.get();
         self.playback.replace(Some(resolved.clone()));
@@ -686,6 +698,10 @@ impl Player {
             self.segments.replace(segs);
         } else {
             self.segments.replace(vec![]);
+        }
+        // For checking on a device: JELLYCTRL_TEST_SEGMENT=Intro marks 0:00–1:00 as that segment.
+        if let Ok(kind) = std::env::var("JELLYCTRL_TEST_SEGMENT") {
+            self.segments.borrow_mut().push(MediaSegment { id: Some("test".into()), item_id: None, kind, start_ticks: 0, end_ticks: ms_to_ticks(60_000) });
         }
         let key = resolved.source.id.clone().unwrap_or(item.id.clone());
         let trick = item
