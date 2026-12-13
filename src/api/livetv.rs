@@ -73,7 +73,4 @@ impl Client {
         self.delete_unit(&format!("LiveTv/Timers/{timer_id}"), &Q::new()).await
     }
 
-    pub async fn delete_recording(&self, id: &str) -> Result<()> {
-        self.delete_unit(&format!("LiveTv/Recordings/{id}"), &Q::new()).await
-    }
 }

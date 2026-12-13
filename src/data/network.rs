@@ -42,8 +42,3 @@ pub fn state() -> Net {
         _ => Net::Unmetered,
     }
 }
-
-/// On mobile data (or a metered connection): the quality limit for mobile data applies.
-pub fn on_mobile_data() -> bool {
-    state() == Net::Metered
-}

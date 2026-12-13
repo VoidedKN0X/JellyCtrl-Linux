@@ -301,21 +301,6 @@ pub async fn sign_out(key: String) {
     crate::ui::images::clear_cache();
 }
 
-/// The server refused the token: drop the account so you sign in again.
-pub fn invalidate_active() {
-    let next = with(|s| {
-        let Some(cur) = s.active.take() else { return None };
-        s.stored.accounts.retain(|a| a.key() != cur.account.key());
-        s.stored.active = s.stored.accounts.first().map(|a| a.key());
-        persist(&s.stored);
-        s.stored.accounts.first().cloned()
-    });
-    if let Some(n) = next {
-        activate(&n);
-    }
-    crate::ui::images::clear_cache();
-}
-
 pub fn update_admin_flag(is_admin: bool) {
     with(|s| {
         let Some(cur) = s.active.as_mut() else { return };
@@ -327,21 +312,6 @@ pub fn update_admin_flag(is_admin: bool) {
         for a in s.stored.accounts.iter_mut() {
             if a.key() == key {
                 a.is_admin = is_admin;
-            }
-        }
-        persist(&s.stored);
-    });
-}
-
-/// Updates the profile picture tag of the account in use.
-pub fn update_image_tag(tag: Option<String>) {
-    with(|s| {
-        let Some(cur) = s.active.as_mut() else { return };
-        cur.account.user_image_tag = tag.clone();
-        let key = cur.account.key();
-        for a in s.stored.accounts.iter_mut() {
-            if a.key() == key {
-                a.user_image_tag = tag.clone();
             }
         }
         persist(&s.stored);

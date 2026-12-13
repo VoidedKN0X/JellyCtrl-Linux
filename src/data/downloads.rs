@@ -751,11 +751,6 @@ pub fn save_offline_progress(item_id: &str, position_ticks: i64, played: bool) {
     wake();
 }
 
-/// Offline positions waiting to be sent.
-pub fn pending_progress() -> Vec<PendingProgress> {
-    with(|s| s.pending.clone())
-}
-
 /// Forgets the offline positions of a signed-out account.
 pub fn forget_progress(account_key: &str) {
     with(|s| {

@@ -176,15 +176,8 @@ impl Client {
         self.post_unit(&format!("Sessions/{session_id}/Playing/{command}"), &Q::new().opt("seekPositionTicks", seek_ticks), None).await
     }
 
-    pub async fn session_play(&self, session_id: &str, item_ids: &[String], start_ticks: Option<i64>) -> Result<()> {
-        self.post_unit(&format!("Sessions/{session_id}/Playing"), &Q::new().s("playCommand", "PlayNow").list("itemIds", item_ids).opt("startPositionTicks", start_ticks), None).await
-    }
-
     pub async fn session_message(&self, session_id: &str, header: &str, text: &str) -> Result<()> {
         self.post_unit(&format!("Sessions/{session_id}/Message"), &Q::new(), Some(&json!({"Header": header, "Text": text, "TimeoutMs": 8000}))).await
     }
 
-    pub async fn session_general_command(&self, session_id: &str, command: &str) -> Result<()> {
-        self.post_unit(&format!("Sessions/{session_id}/Command/{command}"), &Q::new(), None).await
-    }
 }

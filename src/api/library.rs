@@ -299,15 +299,6 @@ impl Client {
         self.delete_unit(&format!("Playlists/{playlist_id}/Items"), &Q::new().list("entryIds", entry_ids)).await
     }
 
-    pub async fn create_collection(&self, name: &str, ids: &[String]) -> Result<String> {
-        let r: Value = self.post("Collections", &Q::new().s("name", name).list("ids", ids), None).await?;
-        Ok(r.get("Id").and_then(|v| v.as_str()).unwrap_or("").to_string())
-    }
-
-    pub async fn add_to_collection(&self, collection_id: &str, ids: &[String]) -> Result<()> {
-        self.post_unit(&format!("Collections/{collection_id}/Items"), &Q::new().list("ids", ids), None).await
-    }
-
     // ---------- item management ----------
 
     pub async fn delete_item(&self, id: &str) -> Result<()> {

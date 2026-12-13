@@ -21,11 +21,6 @@ pub fn open(win: &Window) {
     open_with(win, false);
 }
 
-/// The server dashboard's "Active devices": every session, with its user.
-pub fn open_admin(win: &Window) {
-    open_with(win, true);
-}
-
 fn open_with(win: &Window, admin_view: bool) {
     let holder: Rc<std::cell::RefCell<Option<Rc<Loader<(Client, Vec<SessionInfo>)>>>>> = Rc::new(std::cell::RefCell::new(None));
     let reload: Rc<dyn Fn()> = {

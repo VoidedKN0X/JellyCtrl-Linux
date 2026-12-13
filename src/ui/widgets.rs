@@ -89,11 +89,6 @@ impl Group {
     pub fn add(&self, w: &impl IsA<gtk::Widget>) {
         self.list.append(w);
     }
-    pub fn clear(&self) {
-        while let Some(c) = self.list.first_child() {
-            self.list.remove(&c);
-        }
-    }
     pub fn is_empty(&self) -> bool {
         self.list.first_child().is_none()
     }
@@ -139,15 +134,6 @@ pub fn button_row(title: &str, subtitle: Option<&str>, icon: Option<&str>, on: i
     r
 }
 
-/// A row with a value on the right (details tables).
-pub fn value_row(title: &str, value: &str) -> adw::ActionRow {
-    let r = adw::ActionRow::builder().title(glib::markup_escape_text(title)).build();
-    let v = gtk::Label::builder().label(value).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(1.0).selectable(true).css_classes(["dim-label"]).build();
-    v.set_max_width_chars(28);
-    r.add_suffix(&v);
-    r
-}
-
 /// A switch row; `on` gets the new value when you flip it.
 pub fn switch_row(title: &str, subtitle: Option<&str>, icon: Option<&str>, active: bool, on: impl Fn(bool) + 'static) -> adw::SwitchRow {
     let r = adw::SwitchRow::builder().title(glib::markup_escape_text(title)).active(active).build();
@@ -182,11 +168,6 @@ pub fn choice_row<T: Clone + PartialEq + 'static>(win: &Window, title: &str, ico
         });
     });
     r
-}
-
-/// A text entry row.
-pub fn entry_row(title: &str, text: &str) -> adw::EntryRow {
-    adw::EntryRow::builder().title(title).text(text).build()
 }
 
 // ---------------------------------------------------------------- dialogs
@@ -246,30 +227,6 @@ pub fn confirm(win: &Window, title: &str, body: Option<&str>, confirm_label: &st
     d.present(Some(win.widget()));
 }
 
-/// Like [confirm], with check boxes (e.g. "Also delete the files"); `on` gets their states.
-pub fn confirm_checks(win: &Window, title: &str, body: Option<&str>, checks: Vec<(String, bool)>, confirm_label: &str, destructive: bool, on: impl Fn(Vec<bool>) + 'static) {
-    let d = adw::AlertDialog::new(Some(title), body);
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    let boxes: Vec<gtk::CheckButton> = checks.iter().map(|(l, v)| gtk::CheckButton::builder().label(l).active(*v).build()).collect();
-    for c in &boxes {
-        if let Some(l) = c.child().and_downcast::<gtk::Label>() {
-            l.set_wrap(true);
-        }
-        b.append(c);
-    }
-    d.set_extra_child(Some(&b));
-    d.add_responses(&[("cancel", t("Cancel")), ("ok", confirm_label)]);
-    d.set_response_appearance("ok", if destructive { adw::ResponseAppearance::Destructive } else { adw::ResponseAppearance::Suggested });
-    d.set_default_response(Some("cancel"));
-    d.set_close_response("cancel");
-    d.connect_response(None, move |_, r| {
-        if r == "ok" {
-            on(boxes.iter().map(|c| c.is_active()).collect());
-        }
-    });
-    d.present(Some(win.widget()));
-}
-
 /// Asks for a line of text.
 pub fn prompt(win: &Window, title: &str, body: Option<&str>, initial: &str, placeholder: &str, confirm_label: &str, purpose: gtk::InputPurpose, on: impl Fn(String) + 'static) {
     let d = adw::AlertDialog::new(Some(title), body);
@@ -287,13 +244,6 @@ pub fn prompt(win: &Window, title: &str, body: Option<&str>, initial: &str, plac
     });
     d.present(Some(win.widget()));
     e.grab_focus();
-}
-
-/// A message with an OK button.
-pub fn message(win: &Window, title: &str, body: &str) {
-    let d = adw::AlertDialog::new(Some(title), Some(body));
-    d.add_response("ok", t("OK"));
-    d.present(Some(win.widget()));
 }
 
 // ---------------------------------------------------------------- states
@@ -391,15 +341,6 @@ impl<T: Send + 'static> Loader<T> {
 }
 
 // ---------------------------------------------------------------- small pieces
-
-/// A small rounded chip ("Downloaded", "4K"). `kind`: "", "accent", "strong", "error", "warning", "ok".
-pub fn chip(text: &str, kind: &str) -> gtk::Label {
-    let l = gtk::Label::builder().label(text).css_classes(["chip"]).valign(gtk::Align::Center).build();
-    if !kind.is_empty() {
-        l.add_css_class(&format!("chip-{kind}"));
-    }
-    l
-}
 
 /// A 6px progress bar; `kind` "" (light), "accent", "error" or "warning".
 pub fn progress(fraction: f64, kind: &str) -> gtk::ProgressBar {
