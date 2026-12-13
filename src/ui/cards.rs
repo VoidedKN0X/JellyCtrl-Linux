@@ -151,3 +151,193 @@ pub fn item_row(
     col.append(&sc);
     Some(col.upcast())
 }
+
+// ---------------------------------------------------------------- the paged poster grid (ItemGrid.kt)
+
+/// Fetches one page: (items, total count) from `start`, at most `limit`.
+pub type PageFetch = Rc<dyn Fn(i32, i32) -> std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<(Vec<Item>, i32)>> + Send>>>;
+
+/// A poster grid that pages in more items as you scroll (PagedItemGrid). Only the cards on screen
+/// exist (gtk::GridView recycles them), so libraries of thousands of titles stay smooth.
+pub struct PagedGrid {
+    pub root: gtk::Stack,
+    store: gtk::gio::ListStore,
+    fetch: PageFetch,
+    total: std::cell::Cell<i32>,
+    loading: std::cell::Cell<bool>,
+    generation: std::cell::Cell<u32>,
+    count: gtk::Label,
+    footer: gtk::Label,
+    empty_text: String,
+}
+
+const PAGE: i32 = 100;
+
+fn item_of(o: &gtk::glib::Object) -> Option<Item> {
+    o.downcast_ref::<gtk::glib::BoxedAnyObject>().map(|b| b.borrow::<Item>().clone())
+}
+
+impl PagedGrid {
+    /// `long_press`: the item menu on a long press.
+    pub fn new(win: &Window, fetch: PageFetch, empty_text: &str, long_press: bool) -> Rc<Self> {
+        let store = gtk::gio::ListStore::new::<gtk::glib::BoxedAnyObject>();
+        let card_width = Rc::new(std::cell::Cell::new(112));
+        let factory = gtk::SignalListItemFactory::new();
+        {
+            let (win, cw) = (win.clone(), card_width.clone());
+            factory.connect_bind(move |_, li| {
+                let li = li.downcast_ref::<gtk::ListItem>().expect("list item");
+                let Some(item) = li.item().and_then(|o| item_of(&o)) else { return };
+                let Some(client) = crate::data::accounts::client() else { return };
+                let long: Option<Rc<dyn Fn()>> = if long_press {
+                    let (w, i) = (win.clone(), item.clone());
+                    Some(Rc::new(move || crate::ui::actions::sheet(&w, &i)))
+                } else {
+                    None
+                };
+                let card = poster_card(&win, &client, &item, cw.get(), false, None, long);
+                card.set_halign(gtk::Align::Center);
+                card.set_valign(gtk::Align::Start);
+                li.set_child(Some(&card));
+            });
+            factory.connect_unbind(|_, li| {
+                if let Some(li) = li.downcast_ref::<gtk::ListItem>() {
+                    li.set_child(gtk::Widget::NONE);
+                }
+            });
+        }
+        let model = gtk::NoSelection::new(Some(store.clone()));
+        let grid = gtk::GridView::builder().model(&model).factory(&factory).min_columns(2).max_columns(3).css_classes(["poster-grid"]).build();
+        let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&grid).build();
+        let count = gtk::Label::builder().xalign(0.0).css_classes(["card-subtitle", "grid-count"]).visible(false).build();
+        let footer = gtk::Label::builder().css_classes(["dim-label"]).visible(false).margin_top(8).margin_bottom(8).build();
+        let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        col.append(&sc);
+        col.append(&footer);
+        col.append(&count);
+        let root = gtk::Stack::builder().vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
+        root.add_named(&crate::ui::widgets::loading(), Some("loading"));
+        root.add_named(&col, Some("grid"));
+        let me = Rc::new(Self { root, store: store.clone(), fetch, total: std::cell::Cell::new(-1), loading: std::cell::Cell::new(false), generation: std::cell::Cell::new(0), count, footer, empty_text: empty_text.to_string() });
+        // Columns and card size follow the width: as many as fit at the poster's minimum size.
+        {
+            let (cw, store) = (card_width.clone(), store.clone());
+            let last = std::cell::Cell::new(0);
+            grid.add_tick_callback(move |g, _| {
+                let w = g.width();
+                if w > 0 && w != last.get() {
+                    last.set(w);
+                    let min_cell = match store.item(0).and_then(|o| item_of(&o)).map(|i| fmt::poster_aspect(&i)) {
+                        Some(a) if (a - 1.0).abs() < 0.01 => 140,
+                        Some(a) if (a - 16.0 / 9.0).abs() < 0.01 => 220,
+                        _ => 112,
+                    };
+                    let avail = w - 2 * GUTTER;
+                    let cols = ((avail + 14) / (min_cell + 14)).max(1) as u32;
+                    let card = (avail - 14 * (cols as i32 - 1)) / cols as i32;
+                    g.set_min_columns(cols);
+                    g.set_max_columns(cols);
+                    if card != cw.get() {
+                        cw.set(card);
+                        let n = store.n_items();
+                        store.items_changed(0, n, n);
+                    }
+                }
+                gtk::glib::ControlFlow::Continue
+            });
+        }
+        {
+            // Holds the grid's state for as long as its widgets live (handlers go when they're disposed).
+            let me2 = me.clone();
+            sc.vadjustment().connect_value_changed(move |a| {
+                if a.value() + a.page_size() > a.upper() - 1500.0 {
+                    me2.load_more();
+                }
+            });
+        }
+        // Watched and favourite changes show on the cards at once.
+        {
+            let store = store.clone();
+            crate::ui::events::watch(&me.root, move |ch| {
+                for i in 0..store.n_items() {
+                    let Some(o) = store.item(i) else { continue };
+                    let Some(b) = o.downcast_ref::<gtk::glib::BoxedAnyObject>() else { continue };
+                    let hit = Item::same_id(&b.borrow::<Item>().id, &ch.item_id);
+                    if hit {
+                        ch.apply(&mut b.borrow_mut::<Item>());
+                        store.items_changed(i, 1, 1);
+                    }
+                }
+            });
+        }
+        me.reload();
+        me
+    }
+
+    /// Starts again from the first page (sort or filters changed).
+    pub fn reload(self: &Rc<Self>) {
+        self.generation.set(self.generation.get() + 1);
+        self.store.remove_all();
+        self.total.set(-1);
+        self.loading.set(false);
+        self.root.set_visible_child_name("loading");
+        self.load_more();
+    }
+
+    fn load_more(self: &Rc<Self>) {
+        let have = self.store.n_items() as i32;
+        if self.loading.get() || (self.total.get() >= 0 && have >= self.total.get()) {
+            return;
+        }
+        self.loading.set(true);
+        let fut = (self.fetch)(have, PAGE);
+        let me = self.clone();
+        let generation = self.generation.get();
+        crate::rt::spawn_local(async move {
+            let r = crate::rt::run(fut).await;
+            if me.generation.get() != generation {
+                return;
+            }
+            me.loading.set(false);
+            match r {
+                Ok((items, total)) => {
+                    // Pages can overlap (random order, items added while scrolling): no card twice.
+                    let mut seen: std::collections::HashSet<String> = (0..me.store.n_items()).filter_map(|i| me.store.item(i).and_then(|o| item_of(&o))).map(|i| i.id + i.playlist_item_id.as_deref().unwrap_or("")).collect();
+                    let new: Vec<gtk::glib::BoxedAnyObject> = items.into_iter().filter(|i| seen.insert(i.id.clone() + i.playlist_item_id.as_deref().unwrap_or(""))).map(gtk::glib::BoxedAnyObject::new).collect();
+                    let got = new.len() as i32;
+                    me.store.extend_from_slice(&new);
+                    let n = me.store.n_items() as i32;
+                    me.total.set(if got == 0 { n } else { total.max(n) });
+                    me.footer.set_visible(false);
+                    if n == 0 {
+                        let e = crate::ui::widgets::empty("folder-symbolic", &me.empty_text, None);
+                        if let Some(old) = me.root.child_by_name("empty") {
+                            me.root.remove(&old);
+                        }
+                        me.root.add_named(&e, Some("empty"));
+                        me.root.set_visible_child_name("empty");
+                    } else {
+                        me.root.set_visible_child_name("grid");
+                        let t = me.total.get();
+                        me.count.set_label(&crate::i18n::p("{n} item", "{n} items", t as i64, &[]));
+                        me.count.set_visible(t > 0);
+                    }
+                }
+                Err(e) => {
+                    if me.store.n_items() == 0 {
+                        let m2 = me.clone();
+                        let v = crate::ui::widgets::error_view(&e, move || m2.reload());
+                        if let Some(old) = me.root.child_by_name("error") {
+                            me.root.remove(&old);
+                        }
+                        me.root.add_named(&v, Some("error"));
+                        me.root.set_visible_child_name("error");
+                    } else {
+                        me.footer.set_label(&crate::i18n::f("Retry  ·  {a0}", &[("a0", &crate::ui::util::humanize(&e))]));
+                        me.footer.set_visible(true);
+                    }
+                }
+            }
+        });
+    }
+}
