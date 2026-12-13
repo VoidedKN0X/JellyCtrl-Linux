@@ -112,3 +112,28 @@ button.user-pick { padding: 4px; border-radius: 14px; }
 button.avatar-button { padding: 0; }
 button.avatar-button avatar { border-radius: 12px; }
 .mini-slot > * { margin: 0 12px 8px 12px; }
+
+/* music */
+.mini-player { border-radius: 22px; background: color-mix(in srgb, var(--card-bg-color) 94%, transparent); border: 1px solid var(--ctrl-border); }
+.mini-slot-home > .mini-player { margin: 0 12px; }
+.art.mini-art, .art.music-art { border-radius: 12px; }
+.art.np-art { border-radius: 28px; }
+button.mini-play { min-width: 44px; min-height: 44px; border-radius: 14px; padding: 0; background: var(--accent-bg-color); color: var(--accent-fg-color); }
+progressbar.mini-progress trough { min-height: 2px; background: transparent; }
+progressbar.mini-progress progress { min-height: 2px; border-radius: 1px; background: var(--accent-bg-color); }
+.np-album { color: var(--window-fg-color); }
+scale.np-seek trough { min-height: 6px; border-radius: 3px; background: var(--ctrl-track); }
+scale.np-seek highlight { background: var(--window-fg-color); border-radius: 3px; }
+button.np-side { min-width: 56px; min-height: 56px; border-radius: 18px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); }
+button.np-play { min-width: 88px; min-height: 88px; border-radius: 30px; background: var(--accent-bg-color); color: var(--accent-fg-color); -gtk-icon-size: 34px; }
+button.np-toggle { color: var(--ctrl-muted); }
+button.np-toggle.np-on { color: var(--ctrl-accent-text); }
+button.panel-button { min-height: 48px; border-radius: 16px; padding: 0 18px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); }
+.lyric { font-size: 1.45em; font-weight: 700; }
+.lyric.lyric-dim { opacity: 0.45; }
+.lyric.lyric-active { opacity: 1; color: var(--window-fg-color); }
+.queue-list { background: transparent; }
+.tv-live { background: var(--accent-bg-color); color: var(--accent-fg-color); border-color: var(--accent-bg-color); }
+.tv-program { padding: 14px; border-radius: 22px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); }
+.rec-dot { color: #E53935; -gtk-icon-size: 10px; }
+.channel-logo { border-radius: 10px; }
