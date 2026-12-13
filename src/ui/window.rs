@@ -156,6 +156,28 @@ impl Window {
             return;
         }
         crate::data::accounts::activate_saved();
+        // For testing on a device: JELLYCTRL_SIGNIN="https://demo.jellyfin.org/stable|demo|" signs in
+        // (address|user|password) when there's no account yet.
+        if let Some(spec) = std::env::var("JELLYCTRL_SIGNIN").ok().filter(|_| crate::data::accounts::list().is_empty()) {
+            let parts: Vec<String> = spec.splitn(3, '|').map(str::to_string).collect();
+            if parts.len() == 3 {
+                let w = self.clone();
+                crate::rt::spawn_local(async move {
+                    let (url, user, pass) = (parts[0].clone(), parts[1].clone(), parts[2].clone());
+                    let device = crate::data::accounts::device_id_for(&url, &user);
+                    let c = crate::data::accounts::anonymous_client(&url, Some(&device));
+                    let r = crate::rt::run(async move {
+                        let name = c.public_system_info().await.ok().and_then(|i| i.server_name).unwrap_or_else(|| "Jellyfin".into());
+                        c.authenticate_by_name(&user, &pass).await.map(|a| (a, name))
+                    })
+                    .await;
+                    match r.and_then(|(a, name)| crate::data::accounts::add_account(&url, &name, &a, &device)) {
+                        Ok(_) => w.show_main(),
+                        Err(e) => tracing::warn!("test sign-in failed: {}", crate::ui::util::humanize(&e)),
+                    }
+                });
+            }
+        }
         self.show_main();
     }
 
