@@ -27,7 +27,7 @@ pub fn open_tasks(win: &Window) {
     win.push(&pg);
 }
 
-fn tasks_list(win: &Window, tasks: Vec<TaskInfo>, reload: Reload) -> gtk::Widget {
+pub(super) fn tasks_list(win: &Window, tasks: Vec<TaskInfo>, reload: Reload) -> gtk::Widget {
     let body = widgets::column();
     let mut grouped: BTreeMap<String, Vec<TaskInfo>> = BTreeMap::new();
     for task in tasks {
@@ -80,7 +80,7 @@ pub fn open_plugins(win: &Window) {
     win.push(&pg);
 }
 
-fn plugins_list(win: &Window, plugins: Vec<PluginInfo>, reload: Reload) -> gtk::Widget {
+pub(super) fn plugins_list(win: &Window, plugins: Vec<PluginInfo>, reload: Reload) -> gtk::Widget {
     let body = widgets::column();
     body.set_margin_bottom(96);
     let g = Group::new(None);
@@ -145,7 +145,7 @@ pub fn open_catalog(win: &Window) {
     win.push(&pg);
 }
 
-fn catalog(win: &Window, pkgs: Vec<PackageInfo>, installed: HashSet<String>) -> gtk::Widget {
+pub(super) fn catalog(win: &Window, pkgs: Vec<PackageInfo>, installed: HashSet<String>) -> gtk::Widget {
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search")).margin_start(16).margin_end(16).margin_top(12).margin_bottom(8).build();
     col.append(&search);
@@ -260,7 +260,7 @@ pub fn open_log(win: &Window, name: &str) {
     win.push(&pg);
 }
 
-fn log_view(lines: &Rc<RefCell<Vec<String>>>) -> gtk::Widget {
+pub(super) fn log_view(lines: &Rc<RefCell<Vec<String>>>) -> gtk::Widget {
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let filter = gtk::SearchEntry::builder().placeholder_text(t("Filter (e.g. ERR, WRN, a file name)")).margin_start(16).margin_end(16).margin_top(8).margin_bottom(8).build();
     col.append(&filter);
@@ -369,7 +369,7 @@ pub fn open_activity(win: &Window) {
     win.push(&pg);
 }
 
-fn activity_row(a: &ActivityLogEntry) -> adw::ActionRow {
+pub(super) fn activity_row(a: &ActivityLogEntry) -> adw::ActionRow {
     let sub: Vec<String> = [a.short_overview.clone().or(a.overview.clone()), fmt::date_time(a.date.as_deref())].into_iter().flatten().filter(|s| !s.is_empty()).collect();
     let row = widgets::row(a.name.as_deref().unwrap_or(""), Some(&sub.join("\n")), None);
     let (icon, css) = match a.severity.as_deref() {
@@ -400,7 +400,7 @@ pub fn open_devices(win: &Window) {
     win.push(&pg);
 }
 
-fn devices_list(win: &Window, devices: Vec<DeviceInfo>, me: String, reload: Reload) -> gtk::Widget {
+pub(super) fn devices_list(win: &Window, devices: Vec<DeviceInfo>, me: String, reload: Reload) -> gtk::Widget {
     let body = widgets::column();
     let g = Group::new(None);
     for d in devices {
@@ -454,7 +454,7 @@ pub fn open_keys(win: &Window) {
     win.push(&pg);
 }
 
-fn keys_list(win: &Window, keys: Vec<AuthenticationInfo>, reload: Reload) -> gtk::Widget {
+pub(super) fn keys_list(win: &Window, keys: Vec<AuthenticationInfo>, reload: Reload) -> gtk::Widget {
     if keys.is_empty() {
         return widgets::empty("dialog-information-symbolic", t("No API keys"), Some(t("Keys let other apps and scripts use this server."))).upcast();
     }

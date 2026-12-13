@@ -53,7 +53,7 @@ enum LibAction {
     Remove,
 }
 
-fn list(win: &Window, libs: Vec<VirtualFolderInfo>, reload: Reload) -> gtk::Widget {
+pub(super) fn list(win: &Window, libs: Vec<VirtualFolderInfo>, reload: Reload) -> gtk::Widget {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.set_margin_start(16);
     body.set_margin_end(16);

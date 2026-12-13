@@ -80,7 +80,7 @@ pub fn edit_metadata(win: &Window, id: &str) {
     win.push(&pg);
 }
 
-fn form(win: &Window, id: &str, raw: Value) -> gtk::Widget {
+pub(super) fn form(win: &Window, id: &str, raw: Value) -> gtk::Widget {
     let texts = field_texts(&raw);
     let body = widgets::column();
     let g = Group::new(None);

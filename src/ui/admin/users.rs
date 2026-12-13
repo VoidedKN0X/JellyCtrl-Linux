@@ -34,7 +34,7 @@ pub fn open(win: &Window) {
     win.push(&pg);
 }
 
-fn list(win: &Window, users: Vec<UserDto>, _reload: Reload) -> gtk::Widget {
+pub(super) fn list(win: &Window, users: Vec<UserDto>, _reload: Reload) -> gtk::Widget {
     let body = widgets::column();
     body.set_margin_bottom(96);
     let g = Group::new(None);
@@ -129,7 +129,7 @@ pub fn open_user(win: &Window, id: &str) {
     win.push(&pg);
 }
 
-fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFolderInfo>, reload: Reload) -> gtk::Widget {
+pub(super) fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFolderInfo>, reload: Reload) -> gtk::Widget {
     let body = widgets::column();
     let policy = Rc::new(RefCell::new(user.get("Policy").cloned().filter(|p| p.is_object()).unwrap_or_else(|| json!({}))));
     let original_name = user.get("Name").and_then(|n| n.as_str()).unwrap_or("").to_string();

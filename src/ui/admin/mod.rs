@@ -9,6 +9,8 @@ mod libraries;
 mod metadata;
 mod misc;
 mod users;
+#[cfg(debug_assertions)]
+mod samples;
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -266,11 +268,11 @@ pub(crate) fn section_title(text: &str) -> gtk::Label {
 
 // ---------------------------------------------------------------- the dashboard
 
-struct Dash {
-    info: SystemInfo,
-    sessions: Vec<SessionInfo>,
-    activity: Vec<ActivityLogEntry>,
-    tasks: Vec<TaskInfo>,
+pub(super) struct Dash {
+    pub(super) info: SystemInfo,
+    pub(super) sessions: Vec<SessionInfo>,
+    pub(super) activity: Vec<ActivityLogEntry>,
+    pub(super) tasks: Vec<TaskInfo>,
 }
 
 /// The server dashboard.
@@ -313,7 +315,7 @@ fn round_action(icon: &str, label: &str, on: impl Fn() + 'static) -> gtk::Box {
     b
 }
 
-fn dashboard(win: &Window, d: Dash, reload: Reload) -> gtk::Widget {
+pub(super) fn dashboard(win: &Window, d: Dash, reload: Reload) -> gtk::Widget {
     let body = widgets::column();
     let head = gtk::Box::new(gtk::Orientation::Vertical, 6);
     head.set_margin_start(18);
@@ -557,6 +559,8 @@ pub fn open_target(win: &Window, parts: &[&str]) {
         }
         "metadata" => edit_metadata(win, arg),
         "sample" => config::open_sample(win),
+        #[cfg(debug_assertions)]
+        "sample-dash" | "sample-users" | "sample-user" | "sample-libraries" | "sample-tasks" | "sample-plugins" | "sample-catalog" | "sample-log" | "sample-devices" | "sample-keys" | "sample-activity" | "sample-metadata" => samples::open(win, parts[1]),
         "folders" => libraries::open_folder_picker_test(win),
         _ => open(win),
     }
