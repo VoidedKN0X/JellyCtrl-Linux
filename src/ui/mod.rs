@@ -52,7 +52,7 @@ pub fn open_target(win: &Window, target: &str) {
         }
         "link" => links::open_external(win, &target["link/".len()..]),
         "library" => library::open_library(win, arg, parts.get(2).copied().unwrap_or(""), parts.get(3).copied()),
-        "play" if !arg.is_empty() => crate::player::play(win, arg, None),
+        "play" if !arg.is_empty() => crate::player::play(win, arg, parts.get(2).and_then(|m| m.parse().ok())),
         "you" => you::open(win),
         "settings" => settings::open(win),
         "home-layout" => home_layout::open(win),
@@ -73,6 +73,7 @@ pub fn open_target(win: &Window, target: &str) {
         "remote" => remote::open(win),
         "syncplay" => syncplay::open(win),
         "admin" => admin::open_target(win, &parts),
+        "subsearch" if !arg.is_empty() => crate::player::search_subtitles(win, arg, Box::new(|| {})),
         "now-playing" => crate::music::open_now_playing(win),
         // Testing: plays an album, artist or playlist ("music/<id>"), shuffled ("music/<id>/shuffle"),
         // and opens Now playing ("music/<id>/np", "music/<id>/lyrics", "music/<id>/queue").

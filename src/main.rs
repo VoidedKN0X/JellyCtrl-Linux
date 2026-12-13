@@ -55,6 +55,8 @@ fn main() -> gtk::glib::ExitCode {
         // The download list is read and unfinished downloads continue (also at login, --background).
         data::downloads::start();
         data::accounts::set_media_busy(|| music::is_running() || player::is_open() || data::downloads::busy());
+        // The live connection for remote control and Watch together.
+        data::socket::start();
         let quit = gio::SimpleAction::new("quit", None);
         let a = app.clone();
         quit.connect_activate(move |_, _| a.quit());

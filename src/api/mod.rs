@@ -11,6 +11,7 @@ pub mod models;
 pub mod playback;
 pub mod admin;
 pub mod livetv;
+pub mod subtitles;
 
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};

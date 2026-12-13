@@ -7,3 +7,6 @@ pub mod lock;
 pub mod network;
 pub mod prefs;
 pub mod sealed;
+pub mod remote_target;
+pub mod socket;
+pub mod syncplay;

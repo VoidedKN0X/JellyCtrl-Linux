@@ -1,28 +1,1395 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The video player (PlayerActivity.kt, PlayerViewModel.kt, PlayerScreen.kt, PlaybackResolver.kt):
-//! GStreamer playbin into a gtk4paintablesink, with skip intro/credits, next episode, trickplay
-//! previews, chapters, a sleep timer, audio and subtitle tracks, subtitle size, colour and timing,
-//! and progress reports to the server.
-//!
-//! STUB: the player work fills this in. The functions below are the interface the rest of the app uses.
+//! The video player (PlayerActivity.kt, PlayerViewModel.kt): what plays, the queue, resolving
+//! streams (direct play first, the server converting when that fails), skip intro/credits, up next,
+//! chapters, the sleep timer, track and subtitle choices, progress reports, downloads played
+//! offline and SyncPlay. The screen is in screen.rs, the GStreamer engine in engine.rs.
 
+pub mod engine;
+pub mod net;
+pub mod profiles;
+pub mod proxy;
+pub mod resolver;
+pub mod screen;
+pub mod subsearch;
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
+use std::rc::Rc;
+
+use crate::api::Client;
+use crate::api::library::ItemQuery;
+use crate::api::models::{ChapterInfo, Item, MediaSegment, MediaStream, TrickplayInfo, ms_to_ticks, ticks_to_ms};
+use crate::api::playback::ProgressReport;
+use crate::data::{accounts, downloads, prefs, syncplay};
+use crate::i18n::{f, t};
+use crate::rt;
+use crate::ui::util::{Message, humanize};
 use crate::ui::window::Window;
+use engine::{Engine, EngineState, LoadRequest};
+use resolver::{ExternalSub, Resolved, SubSelection};
+
+/// "Nothing plays after this video" for the sleep timer.
+pub const SLEEP_AT_END: i32 = -1;
+/// Subtitle timing can move at most this far either way.
+pub const MAX_SUBTITLE_DELAY_MS: i64 = 60_000;
+const MAX_SYNC_QUEUE: usize = 50;
+const SYNC_TOLERANCE_MS: i64 = 400;
+const SYNC_STALL_MS: i64 = 1_500;
+
+/// What to play (PlayerArgs).
+#[derive(Clone, Debug, Default)]
+pub struct Args {
+    pub item_id: Option<String>,
+    pub start_ms: Option<i64>,
+    pub media_source_id: Option<String>,
+    pub audio_index: Option<i32>,
+    pub subtitle_index: Option<i32>,
+    pub container_id: Option<String>,
+    pub shuffle: bool,
+    pub queue: Option<Vec<String>>,
+    pub queue_index: usize,
+    /// Opened because the SyncPlay group started something.
+    pub sync: bool,
+}
+
+/// How video is fitted to the screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ResizeMode {
+    Fit,
+    Zoom,
+    Fill,
+}
+
+fn now_ms() -> i64 {
+    gtk::glib::monotonic_time() / 1000
+}
+
+fn wall_ms() -> i64 {
+    gtk::glib::real_time() / 1000
+}
+
+pub struct Player {
+    pub win: Window,
+    pub engine: Rc<Engine>,
+    pub item: RefCell<Option<Item>>,
+    pub playback: RefCell<Option<Resolved>>,
+    pub loading: Cell<bool>,
+    pub error: RefCell<Option<String>>,
+    pub active_segment: RefCell<Option<MediaSegment>>,
+    pub next_item: RefCell<Option<Item>>,
+    pub show_up_next: Cell<bool>,
+    pub trickplay: RefCell<Option<TrickplayInfo>>,
+    pub resize: Cell<ResizeMode>,
+    pub max_bitrate_override: Cell<Option<i64>>,
+    pub finished: Cell<bool>,
+    pub notice: RefCell<Option<String>>,
+    pub sleep_at: Cell<Option<i64>>,
+    pub sleep_at_end: Cell<bool>,
+    pub sleep_paused: Cell<bool>,
+    pub subtitle_delay_ms: Cell<i64>,
+    queue: RefCell<Vec<String>>,
+    queue_index: Cell<usize>,
+    segments: RefCell<Vec<MediaSegment>>,
+    skipped: RefCell<HashSet<String>>,
+    tried_fallback: Cell<bool>,
+    reported_start: Cell<bool>,
+    load_gen: Cell<u64>,
+    up_next_dismissed: Cell<bool>,
+    last_report: Cell<i64>,
+    // SyncPlay
+    pub sync_active: Cell<bool>,
+    sync_item: RefCell<Option<String>>,
+    sync_ready_owed: Cell<bool>,
+    sync_ready_not_before: Cell<i64>,
+    sync_stall_reported: Cell<bool>,
+    stall_since: Cell<i64>,
+    sync_timed: Cell<u64>,
+    listeners: RefCell<Vec<Rc<dyn Fn()>>>,
+    closed: Cell<bool>,
+    inhibit: Cell<u32>,
+}
+
+thread_local! {
+    static ACTIVE: RefCell<Option<Rc<Player>>> = const { RefCell::new(None) };
+}
+
+/// The player that is open, if any (PlayerBridge).
+pub fn active() -> Option<Rc<Player>> {
+    ACTIVE.try_with(|a| a.borrow().clone()).ok().flatten()
+}
+
+// ---------------------------------------------------------------- the interface for the rest of the app
 
 /// Plays a video item (movie, episode, recording, channel…). `start_ms`: None = resume where you
 /// left off, Some(0) = from the start.
-pub fn play(_win: &Window, _item_id: &str, _start_ms: Option<i64>) {}
+pub fn play(win: &Window, item_id: &str, start_ms: Option<i64>) {
+    open(win, Args { item_id: Some(item_id.into()), start_ms, ..Default::default() });
+}
 
 /// Plays a series, season, collection or video playlist from its first unwatched item (or shuffled).
-pub fn play_container(_win: &Window, _id: &str, _shuffle: bool) {}
+pub fn play_container(win: &Window, id: &str, shuffle: bool) {
+    open(win, Args { container_id: Some(id.into()), shuffle, ..Default::default() });
+}
 
-/// Plays a list of items from `start_index` (another device's "play these here").
-pub fn play_queue(_win: &Window, _ids: Vec<String>, _start_index: usize, _start_ms: Option<i64>, _source_id: Option<String>, _audio: Option<i32>, _subtitle: Option<i32>) {}
+/// Plays a list of items from `start_index` (another device's "play these here"; the detail page's
+/// version, audio and subtitle choice for one item).
+pub fn play_queue(win: &Window, ids: Vec<String>, start_index: usize, start_ms: Option<i64>, source_id: Option<String>, audio: Option<i32>, subtitle: Option<i32>) {
+    open(win, Args { queue: Some(ids), queue_index: start_index, start_ms, media_source_id: source_id, audio_index: audio, subtitle_index: subtitle, ..Default::default() });
+}
+
+/// Opens what the SyncPlay group is playing.
+pub fn play_sync(win: &Window) {
+    open(win, Args { sync: true, ..Default::default() });
+}
 
 /// A video player is open.
 pub fn is_open() -> bool {
-    false
+    active().is_some()
 }
 
 /// Search and download subtitles for `item_id` with the server's subtitle plugins
 /// (SubtitleSearch.kt); `on_done` runs after one was downloaded (the page reloads).
-pub fn search_subtitles(_win: &Window, _item_id: &str, _on_done: Box<dyn Fn()>) {}
+pub fn search_subtitles(win: &Window, item_id: &str, on_done: Box<dyn Fn()>) {
+    subsearch::open(win, item_id, None, None, Rc::new(move |_| on_done()));
+}
+
+fn open(win: &Window, args: Args) {
+    if let Some(old) = active() {
+        old.close();
+    }
+    let engine = match Engine::new() {
+        Ok(e) => e,
+        Err(e) => {
+            win.toast(&f("Playback error: {a0}", &[("a0", &e)]));
+            return;
+        }
+    };
+    // Music pauses for a video (Android's audio focus).
+    if crate::music::is_running() {
+        crate::music::set_playing(false);
+    }
+    let p = Rc::new(Player {
+        win: win.clone(),
+        engine,
+        item: RefCell::new(None),
+        playback: RefCell::new(None),
+        loading: Cell::new(true),
+        error: RefCell::new(None),
+        active_segment: RefCell::new(None),
+        next_item: RefCell::new(None),
+        show_up_next: Cell::new(false),
+        trickplay: RefCell::new(None),
+        resize: Cell::new(ResizeMode::Fit),
+        max_bitrate_override: Cell::new(None),
+        finished: Cell::new(false),
+        notice: RefCell::new(None),
+        sleep_at: Cell::new(None),
+        sleep_at_end: Cell::new(false),
+        sleep_paused: Cell::new(false),
+        subtitle_delay_ms: Cell::new(0),
+        queue: RefCell::new(vec![]),
+        queue_index: Cell::new(0),
+        segments: RefCell::new(vec![]),
+        skipped: RefCell::new(HashSet::new()),
+        tried_fallback: Cell::new(false),
+        reported_start: Cell::new(false),
+        load_gen: Cell::new(0),
+        up_next_dismissed: Cell::new(false),
+        last_report: Cell::new(0),
+        sync_active: Cell::new(args.sync),
+        sync_item: RefCell::new(None),
+        sync_ready_owed: Cell::new(false),
+        sync_ready_not_before: Cell::new(0),
+        sync_stall_reported: Cell::new(false),
+        stall_since: Cell::new(0),
+        sync_timed: Cell::new(0),
+        listeners: RefCell::new(vec![]),
+        closed: Cell::new(false),
+        inhibit: Cell::new(0),
+    });
+    // For checking on a device: JELLYCTRL_MAX_BITRATE=1000000 makes the server convert.
+    if let Some(b) = std::env::var("JELLYCTRL_MAX_BITRATE").ok().and_then(|v| v.parse::<i64>().ok()) {
+        p.max_bitrate_override.set(Some(b));
+    }
+    ACTIVE.with(|a| a.replace(Some(p.clone())));
+    {
+        let w = Rc::downgrade(&p);
+        p.engine.set_on_change(move || {
+            if let Some(p) = w.upgrade() {
+                p.on_engine_change();
+            }
+        });
+    }
+    let st = prefs::load();
+    p.engine.set_subtitle_style(st.subtitle_size_percent as f64 / 100.0, st.subtitle_rgb());
+    screen::show(&p);
+    p.keep_awake(true);
+    // The tick: position-driven things (segments, up next, sleep timer, reports, SyncPlay).
+    {
+        let w = Rc::downgrade(&p);
+        gtk::glib::timeout_add_local(std::time::Duration::from_millis(500), move || match w.upgrade() {
+            Some(p) if !p.closed.get() => {
+                p.tick();
+                gtk::glib::ControlFlow::Continue
+            }
+            _ => gtk::glib::ControlFlow::Break,
+        });
+    }
+    let p2 = p.clone();
+    rt::spawn_local(async move { p2.build_queue_and_start(args).await });
+}
+
+impl Player {
+    /// Calls `f` whenever something on screen should change.
+    pub fn listen(&self, f: impl Fn() + 'static) {
+        self.listeners.borrow_mut().push(Rc::new(f));
+    }
+
+    pub fn changed(&self) {
+        let list: Vec<_> = self.listeners.borrow().clone();
+        for f in list {
+            f();
+        }
+    }
+
+    pub fn state(&self) -> EngineState {
+        self.engine.state()
+    }
+
+    fn client(&self) -> Option<Client> {
+        accounts::client()
+    }
+
+    pub fn set_notice(&self, text: impl Into<String>) {
+        self.notice.replace(Some(text.into()));
+        self.changed();
+    }
+
+    /// Keeps the screen on while a video plays (FLAG_KEEP_SCREEN_ON).
+    fn keep_awake(&self, on: bool) {
+        use gtk::prelude::*;
+        let Some(app) = self.win.widget().application() else { return };
+        let cookie = self.inhibit.replace(0);
+        if cookie != 0 {
+            app.uninhibit(cookie);
+        }
+        if on {
+            let c = app.inhibit(Some(self.win.widget()), gtk::ApplicationInhibitFlags::IDLE | gtk::ApplicationInhibitFlags::SUSPEND, Some(t("Play")));
+            self.inhibit.set(c);
+        }
+    }
+
+    // ---------------------------------------------------------------- queue
+
+    async fn build_queue_and_start(self: Rc<Self>, args: Args) {
+        let r: anyhow::Result<()> = async {
+            if args.sync {
+                syncplay::set_ignore_wait(false).await;
+                match syncplay::queue() {
+                    Some(q) if q.current().is_some() => {
+                        self.sync_load(&q);
+                        return Ok(());
+                    }
+                    _ => return Err(Message(t("The group isn't playing anything right now").into()).into()),
+                }
+            }
+            let client = self.client();
+            let in_group = syncplay::group().is_some() && client.is_some() && net::is_online();
+            if let Some(explicit) = args.queue.clone().filter(|q| !q.is_empty()) {
+                let idx = args.queue_index.min(explicit.len() - 1);
+                self.queue.replace(explicit.clone());
+                self.queue_index.set(idx);
+                if in_group {
+                    self.start_in_group(explicit, idx, args.start_ms).await?;
+                } else {
+                    self.play_index(idx, args.start_ms, args.media_source_id.clone(), args.audio_index, args.subtitle_index);
+                }
+            } else if let (Some(cid), Some(c)) = (args.container_id.clone(), client.clone()) {
+                let shuffle = args.shuffle;
+                let c2 = c.clone();
+                let cid2 = cid.clone();
+                let (container, list) = rt::run(async move {
+                    let container = c2.item(&cid2).await?;
+                    let list: Vec<Item> = if container.kind() == "Playlist" {
+                        c2.playlist_items(&cid2).await?.into_iter().filter(|i| i.media_type.as_deref() == Some("Video")).collect()
+                    } else {
+                        let q = ItemQuery {
+                            parent_id: Some(cid2.clone()),
+                            include_item_types: vec!["Episode".into(), "Movie".into(), "Video".into(), "MusicVideo".into()],
+                            sort_by: if shuffle { vec!["Random".into()] } else { vec!["ParentIndexNumber".into(), "IndexNumber".into(), "ProductionYear".into(), "SortName".into()] },
+                            fields: vec!["MediaSources".into()],
+                            ..Default::default()
+                        };
+                        c2.items(&q, 0, 1000).await?.items
+                    };
+                    anyhow::Ok((container, list))
+                })
+                .await?;
+                if list.is_empty() {
+                    return Err(Message(t("Nothing to play here").into()).into());
+                }
+                let ids: Vec<String> = list.iter().map(|i| i.id.clone()).collect();
+                let mut idx = 0;
+                if !shuffle && container.kind() == "Series" {
+                    let c3 = c.clone();
+                    let next = rt::run(async move { c3.next_up(1, Some(&cid)).await.ok().and_then(|l| l.into_iter().next()).map(|i| i.id) }).await;
+                    idx = next.and_then(|n| ids.iter().position(|i| *i == n)).unwrap_or(0);
+                }
+                self.queue.replace(ids.clone());
+                self.queue_index.set(idx);
+                if in_group {
+                    self.start_in_group(ids, idx, None).await?;
+                } else {
+                    self.play_index(idx, None, None, None, None);
+                }
+            } else {
+                let ids: Vec<String> = args.item_id.clone().into_iter().collect();
+                self.queue.replace(ids.clone());
+                if in_group && !ids.is_empty() {
+                    self.start_in_group(ids, 0, args.start_ms).await?;
+                } else {
+                    self.play_index(0, args.start_ms, args.media_source_id.clone(), args.audio_index, args.subtitle_index);
+                }
+            }
+            Ok(())
+        }
+        .await;
+        if let Err(e) = r {
+            self.error.replace(Some(humanize(&e)));
+            self.loading.set(false);
+            self.changed();
+        }
+    }
+
+    /// In a SyncPlay group the group gets the queue; the server then tells everyone what to load.
+    async fn start_in_group(self: &Rc<Self>, ids: Vec<String>, index: usize, start_ms: Option<i64>) -> anyhow::Result<()> {
+        let c = self.client().ok_or_else(|| Message(t("Not signed in").into()))?;
+        self.sync_active.set(true);
+        self.loading.set(true);
+        self.changed();
+        let first_id = ids[index].clone();
+        let (list, at, start_ticks) = rt::run(async move {
+            let first = c.item(&first_id).await?;
+            let mut list = ids.clone();
+            let mut at = index;
+            if ids.len() == 1 && first.kind() == "Episode" {
+                if let Some(sid) = &first.series_id {
+                    let all = c.episodes(sid, None).await.unwrap_or_default();
+                    if let Some(i) = all.iter().position(|e| e.id == first.id) {
+                        list = all[i..].iter().take(MAX_SYNC_QUEUE).map(|e| e.id.clone()).collect();
+                        at = 0;
+                    }
+                }
+            }
+            let resume = first.position_ticks();
+            let runtime = first.run_time_ticks.unwrap_or(0);
+            let start = start_ms.map(ms_to_ticks).unwrap_or(if resume > 0 && (runtime == 0 || (resume as f64) < runtime as f64 * 0.95) { resume } else { 0 });
+            anyhow::Ok((list, at, start))
+        })
+        .await?;
+        syncplay::set_ignore_wait(false).await;
+        syncplay::set_queue(list, at, start_ticks).await?;
+        let w = Rc::downgrade(self);
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(12), move || {
+            if let Some(p) = w.upgrade() {
+                if p.sync_active.get() && p.sync_item.borrow().is_none() && p.playback.borrow().is_none() && p.error.borrow().is_none() {
+                    p.error.replace(Some(t("The group didn't answer. Check the connection and try again.").into()));
+                    p.loading.set(false);
+                    p.changed();
+                }
+            }
+        });
+        Ok(())
+    }
+
+    /// The group's queue changed: load its current item (paused; the group says when to play).
+    pub fn sync_load(self: &Rc<Self>, q: &syncplay::SyncQueue) {
+        let Some(current) = q.current() else { return };
+        self.queue.replace(q.playlist.iter().map(|i| i.item_id.clone()).collect());
+        let same = syncplay::same_id(Some(&current.playlist_item_id), self.sync_item.borrow().as_deref());
+        if same && (self.playback.borrow().is_some() || self.loading.get()) {
+            self.queue_index.set(q.playing_item_index.max(0) as usize);
+            if q.reason == "NewPlaylist" || q.reason == "SetCurrentItem" {
+                self.sync_ready_owed.set(true);
+            }
+            return;
+        }
+        self.sync_item.replace(Some(current.playlist_item_id.clone()));
+        self.sync_timed.set(self.sync_timed.get() + 1);
+        self.sync_ready_owed.set(true);
+        self.sync_ready_not_before.set(0);
+        self.sync_stall_reported.set(false);
+        self.stall_since.set(0);
+        self.play_index(q.playing_item_index.max(0) as usize, Some(ticks_to_ms(syncplay::position_now_ticks(q))), None, None, None);
+    }
+
+    fn sync_send(&self, buffering: bool) {
+        let Some(id) = self.sync_item.borrow().clone() else { return };
+        let st = self.engine.state();
+        let ticks = ms_to_ticks(st.position_ms);
+        let playing = st.play_when_ready;
+        rt::spawn_local(async move {
+            let _ = syncplay::report_state(buffering, ticks, playing, id).await;
+        });
+    }
+
+    fn sync_report_stall(&self) {
+        if !self.sync_active.get() || self.sync_ready_owed.get() || self.sync_stall_reported.get() {
+            return;
+        }
+        self.sync_stall_reported.set(true);
+        self.sync_send(true);
+    }
+
+    fn sync_tick(&self, st: &EngineState) {
+        let ready = !st.buffering && (st.duration_ms > 0 || st.position_ms > 0);
+        let now = now_ms();
+        if self.sync_ready_owed.get() {
+            if ready && now >= self.sync_ready_not_before.get() {
+                self.sync_ready_owed.set(false);
+                self.sync_stall_reported.set(false);
+                self.stall_since.set(0);
+                self.sync_send(false);
+            }
+            return;
+        }
+        if st.play_when_ready && st.buffering && !st.ended {
+            if self.stall_since.get() == 0 {
+                self.stall_since.set(now);
+            } else if !self.sync_stall_reported.get() && now - self.stall_since.get() > SYNC_STALL_MS {
+                self.sync_stall_reported.set(true);
+                self.sync_send(true);
+            }
+        } else {
+            self.stall_since.set(0);
+            if self.sync_stall_reported.get() && ready {
+                self.sync_stall_reported.set(false);
+                self.sync_send(false);
+            }
+        }
+    }
+
+    /// A command for everyone in the group, carried out at the moment the server names.
+    pub fn on_sync_command(self: &Rc<Self>, cmd: &syncplay::SyncCommand) {
+        if !self.sync_active.get() || !syncplay::same_id(Some(&cmd.playlist_item_id), self.sync_item.borrow().as_deref()) {
+            return;
+        }
+        let at = syncplay::local_time_of(cmd.when.as_deref()).unwrap_or_else(wall_ms);
+        let target = cmd.position_ticks.map(ticks_to_ms);
+        let generation = self.sync_timed.get() + 1;
+        self.sync_timed.set(generation);
+        let e = self.engine.clone();
+        let w = Rc::downgrade(self);
+        let later = move |wait: i64, f: Box<dyn FnOnce()>| {
+            let w = w.clone();
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(wait.clamp(0, 10_000) as u64), move || {
+                if w.upgrade().is_some_and(|p| p.sync_timed.get() == generation) {
+                    f();
+                }
+            });
+        };
+        match cmd.command.as_str() {
+            "Unpause" => {
+                let wait = at - wall_ms();
+                if wait > 0 {
+                    if let Some(t) = target {
+                        if (e.state().position_ms - t).abs() > SYNC_TOLERANCE_MS {
+                            e.seek_to(t);
+                        }
+                    }
+                    let e2 = e.clone();
+                    later(wait, Box::new(move || e2.play()));
+                } else {
+                    if let Some(t) = target {
+                        let now_at = t - wait;
+                        if (e.state().position_ms - now_at).abs() > SYNC_TOLERANCE_MS {
+                            e.seek_to(now_at);
+                        }
+                    }
+                    e.play();
+                }
+            }
+            "Pause" => {
+                let wait = at - wall_ms();
+                let e2 = e.clone();
+                later(
+                    wait,
+                    Box::new(move || {
+                        e2.pause();
+                        if let Some(t) = target {
+                            if (e2.state().position_ms - t).abs() > SYNC_TOLERANCE_MS {
+                                e2.seek_to(t);
+                            }
+                        }
+                    }),
+                );
+            }
+            "Seek" => {
+                e.pause();
+                if let Some(t) = target {
+                    e.seek_to(t);
+                }
+                self.sync_ready_owed.set(true);
+                self.sync_ready_not_before.set(now_ms() + 700);
+            }
+            "Stop" => e.pause(),
+            _ => {}
+        }
+    }
+
+    /// The group is gone (left, or it ended): what's loaded keeps playing on its own.
+    pub fn on_sync_left(&self) {
+        if self.sync_active.get() {
+            self.sync_active.set(false);
+            self.sync_timed.set(self.sync_timed.get() + 1);
+            self.set_notice(t("You left the group. This video carries on by itself."));
+        }
+    }
+
+    fn sync_request<F, Fut>(self: &Rc<Self>, f: F)
+    where
+        F: FnOnce() -> Fut + 'static,
+        Fut: std::future::Future<Output = anyhow::Result<()>> + 'static,
+    {
+        let me = self.clone();
+        rt::spawn_local(async move {
+            if let Err(e) = f().await {
+                me.set_notice(humanize(&e));
+            }
+        });
+    }
+
+    /// The player left the screen: the group stops waiting for this phone.
+    pub fn left_screen(&self) {
+        if !self.sync_active.get() {
+            return;
+        }
+        self.stop_following();
+        self.set_notice(t("No longer in step with the group. Open it again from Watch together."));
+    }
+
+    fn stop_following(&self) {
+        if !self.sync_active.get() {
+            return;
+        }
+        self.sync_active.set(false);
+        self.sync_timed.set(self.sync_timed.get() + 1);
+        rt::spawn_local(async { syncplay::set_ignore_wait(true).await });
+    }
+
+    fn play_index(self: &Rc<Self>, index: usize, start_ms: Option<i64>, media_source_id: Option<String>, audio_index: Option<i32>, subtitle_index: Option<i32>) {
+        let Some(id) = self.queue.borrow().get(index).cloned() else { return };
+        self.queue_index.set(index);
+        self.report_stop();
+        let generation = self.load_gen.get() + 1;
+        self.load_gen.set(generation);
+        self.loading.set(true);
+        self.error.replace(None);
+        self.show_up_next.set(false);
+        self.up_next_dismissed.set(false);
+        self.next_item.replace(None);
+        self.active_segment.replace(None);
+        self.skipped.borrow_mut().clear();
+        self.tried_fallback.set(false);
+        self.subtitle_delay_ms.set(0);
+        self.changed();
+        let me = self.clone();
+        rt::spawn_local(async move {
+            let r: anyhow::Result<()> = async {
+                let local = downloads::local_file(&id);
+                let client = me.client();
+                let online = net::is_online();
+                let item = match &client {
+                    Some(c) if online => {
+                        let c = c.clone();
+                        let id2 = id.clone();
+                        rt::run(async move { c.item(&id2).await }).await?
+                    }
+                    _ => return Err(Message(t("You're offline and this isn't downloaded").into()).into()),
+                };
+                if me.load_gen.get() != generation {
+                    return Ok(());
+                }
+                me.item.replace(Some(item.clone()));
+                let resume = ticks_to_ms(item.position_ticks());
+                let runtime = item.run_time_ticks.map(ticks_to_ms).unwrap_or(0);
+                let start = start_ms.unwrap_or(if resume > 0 && (runtime == 0 || (resume as f64) < runtime as f64 * 0.95) { resume } else { 0 });
+                let resolved = match (local, media_source_id.is_none()) {
+                    (Some(path), true) => resolver::offline(&item, &path, downloads::local_subtitles(&id)),
+                    _ => {
+                        let c = client.clone().ok_or_else(|| Message(t("Not signed in").into()))?;
+                        let mb = me.current_max_bitrate();
+                        let id2 = id.clone();
+                        rt::run(async move { resolver::resolve(&c, &id2, mb, start, media_source_id, audio_index, subtitle_index, false).await }).await?
+                    }
+                };
+                if me.load_gen.get() != generation {
+                    return Ok(());
+                }
+                me.start_engine(resolved.clone(), start);
+                me.load_extras(&item, &resolved, generation).await;
+                Ok(())
+            }
+            .await;
+            // The server can't be reached: the downloaded copy, if there is one.
+            if let Err(e) = r {
+                if me.load_gen.get() == generation {
+                    if let Some(path) = downloads::local_file(&id) {
+                        let item = me.item.borrow().clone().unwrap_or(Item { id: id.clone(), ..Default::default() });
+                        me.item.replace(Some(item.clone()));
+                        let resolved = resolver::offline(&item, &path, downloads::local_subtitles(&id));
+                        me.start_engine(resolved, start_ms.unwrap_or(0));
+                        return;
+                    }
+                    me.error.replace(Some(humanize(&e)));
+                    me.loading.set(false);
+                    me.changed();
+                }
+            }
+        });
+    }
+
+    fn current_max_bitrate(&self) -> i64 {
+        self.max_bitrate_override.get().unwrap_or_else(|| prefs::load().max_bitrate_bps(net::is_on_cellular()))
+    }
+
+    /// GStreamer gets addresses on the server through the local relay (header authentication).
+    fn engine_url(&self, url: &str) -> String {
+        match self.client() {
+            Some(c) => proxy::local_url(&c, url),
+            None => url.to_string(),
+        }
+    }
+
+    fn start_engine(&self, mut resolved: Resolved, start_ms: i64) {
+        // For checking on a device: JELLYCTRL_TEST_SUB=/path/file.srt side-loads that subtitle file.
+        if let Some(path) = std::env::var("JELLYCTRL_TEST_SUB").ok().filter(|_| resolved.external_subs.is_empty()) {
+            let url = gtk::glib::filename_to_uri(&path, None).map(|u| u.to_string()).unwrap_or_default();
+            resolved.source.media_streams.push(MediaStream { kind: Some("Subtitle".into()), index: 999, codec: Some("srt".into()), display_title: Some("Test".into()), is_external: true, delivery_method: Some("External".into()), ..Default::default() });
+            resolved.external_subs.push(ExternalSub { jellyfin_index: 999, url, codec: Some("srt".into()), language: None, title: Some("Test".into()) });
+            resolved.subtitle = SubSelection::External(999);
+            resolved.subtitle_index = Some(999);
+        }
+        self.sync_report_stall();
+        let paused = self.sync_active.get();
+        self.playback.replace(Some(resolved.clone()));
+        self.reported_start.set(false);
+        let subs: Vec<ExternalSub> = resolved.external_subs.iter().map(|s| ExternalSub { url: if resolved.offline { s.url.clone() } else { self.engine_url(&s.url) }, ..s.clone() }).collect();
+        self.engine.load(LoadRequest {
+            url: if resolved.offline { resolved.url.clone() } else { self.engine_url(&resolved.url) },
+            start_ms,
+            external_subs: subs,
+            audio_ordinal: resolved.audio_ordinal,
+            subtitle: resolved.subtitle,
+            paused,
+        });
+        self.apply_subtitle_style();
+        self.engine.set_subtitle_delay(self.subtitle_delay_ms.get());
+        self.loading.set(false);
+        self.changed();
+    }
+
+    async fn load_extras(self: &Rc<Self>, item: &Item, resolved: &Resolved, generation: u64) {
+        let Some(c) = self.client() else { return };
+        if !resolved.offline {
+            let c2 = c.clone();
+            let id = item.id.clone();
+            let segs = rt::run(async move { c2.media_segments(&id).await }).await;
+            self.segments.replace(segs);
+        } else {
+            self.segments.replace(vec![]);
+        }
+        // For checking on a device: JELLYCTRL_TEST_SEGMENT=Intro marks 0:00–1:00 as that segment.
+        if let Ok(kind) = std::env::var("JELLYCTRL_TEST_SEGMENT") {
+            self.segments.borrow_mut().push(MediaSegment { id: Some("test".into()), item_id: None, kind, start_ticks: 0, end_ticks: ms_to_ticks(60_000) });
+        }
+        let key = resolved.source.id.clone().unwrap_or(item.id.clone());
+        let trick = item
+            .trickplay
+            .get(&key)
+            .and_then(|m| {
+                let mut v: Vec<&TrickplayInfo> = m.values().collect();
+                v.sort_by_key(|t| t.width);
+                v.iter().find(|t| t.width >= 240).map(|t| (*t).clone())
+            })
+            .or_else(|| item.trickplay.values().next().and_then(|m| m.values().min_by_key(|t| t.width).cloned()));
+        self.trickplay.replace(trick);
+        let next = self.find_next(item).await;
+        if self.load_gen.get() == generation {
+            self.next_item.replace(next);
+            self.changed();
+        }
+    }
+
+    async fn find_next(&self, current: &Item) -> Option<Item> {
+        let c = self.client()?;
+        let next_id = self.queue.borrow().get(self.queue_index.get() + 1).cloned();
+        if let Some(id) = next_id {
+            return rt::run(async move { c.item(&id).await.ok() }).await;
+        }
+        if self.sync_active.get() || current.kind() != "Episode" {
+            return None;
+        }
+        let sid = current.series_id.clone()?;
+        let cur = current.id.clone();
+        rt::run(async move {
+            let all = c.episodes(&sid, None).await.ok()?;
+            let i = all.iter().position(|e| e.id == cur)?;
+            all.get(i + 1).cloned()
+        })
+        .await
+    }
+
+    // ---------------------------------------------------------------- controls
+
+    pub fn toggle_play(self: &Rc<Self>) {
+        let st = self.engine.state();
+        if self.sync_active.get() {
+            let playing = st.play_when_ready;
+            self.sync_request(move || async move { if playing { syncplay::request_pause().await } else { syncplay::request_unpause().await } });
+            return;
+        }
+        if st.ended {
+            self.engine.seek_to(0);
+            self.engine.play();
+        } else if st.play_when_ready {
+            self.engine.pause();
+        } else {
+            self.engine.play();
+        }
+    }
+
+    pub fn seek_to(self: &Rc<Self>, ms: i64) {
+        tracing::debug!("player: seek to {ms} ms");
+        if self.sync_active.get() {
+            let ticks = ms_to_ticks(ms.max(0));
+            self.sync_request(move || async move { syncplay::request_seek(ticks).await });
+            return;
+        }
+        self.engine.seek_to(ms);
+        self.send_progress();
+    }
+
+    /// Play or pause as asked (another device); nothing happens when it already is.
+    pub fn set_playing(self: &Rc<Self>, playing: bool) {
+        let st = self.engine.state();
+        if st.play_when_ready != playing || (playing && st.ended) {
+            self.toggle_play();
+        }
+    }
+
+    pub fn seek_by(self: &Rc<Self>, delta_ms: i64) {
+        let st = self.engine.state();
+        let mut target = (st.position_ms + delta_ms).max(0);
+        if st.duration_ms > 0 {
+            target = target.min(st.duration_ms - 1000).max(0);
+        }
+        self.seek_to(target);
+    }
+
+    pub fn set_speed(&self, speed: f64) {
+        if self.sync_active.get() {
+            return;
+        }
+        self.engine.set_speed(speed);
+    }
+
+    /// More videos for the queue (another device asked): next or at the end.
+    pub fn add_to_queue(self: &Rc<Self>, ids: Vec<String>, next: bool) {
+        if self.sync_active.get() || ids.is_empty() {
+            return;
+        }
+        {
+            let mut q = self.queue.borrow_mut();
+            let at = (self.queue_index.get() + 1).min(q.len());
+            if next {
+                for (i, id) in ids.into_iter().enumerate() {
+                    q.insert(at + i, id);
+                }
+            } else {
+                q.extend(ids);
+            }
+        }
+        let Some(cur) = self.item.borrow().clone() else { return };
+        let me = self.clone();
+        rt::spawn_local(async move {
+            let n = me.find_next(&cur).await;
+            me.next_item.replace(n);
+            me.changed();
+        });
+    }
+
+    // ---------- chapters
+
+    /// The chapters of what's playing; empty for live TV and files with fewer than two.
+    pub fn chapters(&self) -> Vec<ChapterInfo> {
+        let Some(it) = self.item.borrow().clone() else { return vec![] };
+        if self.playback.borrow().as_ref().is_some_and(|p| p.source.is_infinite_stream) || matches!(it.kind(), "TvChannel" | "Program") {
+            return vec![];
+        }
+        if it.chapters.len() > 1 { it.chapters } else { vec![] }
+    }
+
+    pub fn seek_to_chapter(self: &Rc<Self>, i: usize) {
+        if let Some(ch) = self.chapters().get(i) {
+            self.seek_to(ticks_to_ms(ch.start_position_ticks));
+        }
+    }
+
+    pub fn next_chapter(self: &Rc<Self>) {
+        let pos = self.engine.state().position_ms;
+        let starts: Vec<i64> = self.chapters().iter().map(|c| ticks_to_ms(c.start_position_ticks)).collect();
+        if let Some(i) = chapter_after(&starts, pos) {
+            self.seek_to_chapter(i);
+        }
+    }
+
+    pub fn previous_chapter(self: &Rc<Self>) {
+        let pos = self.engine.state().position_ms;
+        let starts: Vec<i64> = self.chapters().iter().map(|c| ticks_to_ms(c.start_position_ticks)).collect();
+        if let Some(i) = chapter_before(&starts, pos) {
+            self.seek_to_chapter(i);
+        }
+    }
+
+    // ---------- sleep timer
+
+    /// `minutes` > 0: pause after that long; SLEEP_AT_END: nothing plays after this video; None: off.
+    pub fn set_sleep_timer(&self, minutes: Option<i32>) {
+        self.sleep_at.set(minutes.filter(|m| *m > 0).map(|m| now_ms() + m as i64 * 60_000));
+        self.sleep_at_end.set(minutes == Some(SLEEP_AT_END));
+        self.changed();
+    }
+
+    /// Milliseconds until the sleep timer pauses.
+    pub fn sleep_left_ms(&self) -> Option<i64> {
+        self.sleep_at.get().map(|a| (a - now_ms()).max(0))
+    }
+
+    fn sleep_now(&self) {
+        self.sleep_at.set(None);
+        self.sleep_at_end.set(false);
+        self.stop_following();
+        self.engine.pause();
+        self.sleep_paused.set(true);
+        self.keep_awake(false);
+        self.set_notice(t("Sleep timer: paused"));
+    }
+
+    // ---------- subtitles and tracks
+
+    pub fn set_subtitle_delay(&self, ms: i64) {
+        if !self.engine.supports_subtitle_delay() {
+            return;
+        }
+        let v = ms.clamp(-MAX_SUBTITLE_DELAY_MS, MAX_SUBTITLE_DELAY_MS);
+        self.subtitle_delay_ms.set(v);
+        self.engine.set_subtitle_delay(v);
+        self.changed();
+    }
+
+    /// Applies the subtitle size and colour from the settings.
+    pub fn apply_subtitle_style(&self) {
+        let st = prefs::load();
+        self.engine.set_subtitle_style(st.subtitle_size_percent as f64 / 100.0, st.subtitle_rgb());
+    }
+
+    /// `auto`: skipped by the "skip automatically" setting, not by a tap.
+    pub fn skip_segment(self: &Rc<Self>, auto: bool) {
+        let Some(seg) = self.active_segment.take() else { return };
+        self.skipped.borrow_mut().insert(seg_key(&seg));
+        let end = ticks_to_ms(seg.end_ticks);
+        let dur = self.engine.state().duration_ms;
+        if seg.kind == "Outro" && self.next_item.borrow().is_some() && (dur == 0 || end >= dur - 5_000) {
+            if auto && self.sleep_at_end.get() {
+                self.sleep_now()
+            } else {
+                self.play_next()
+            }
+        } else {
+            self.seek_to(end);
+        }
+        self.changed();
+    }
+
+    pub fn play_next(self: &Rc<Self>) {
+        if self.sync_active.get() {
+            let Some(id) = self.sync_item.borrow().clone() else { return };
+            if self.queue.borrow().get(self.queue_index.get() + 1).is_some() {
+                self.sync_request(move || async move { syncplay::next_item(id).await });
+            }
+            return;
+        }
+        let Some(next) = self.next_item.borrow().clone() else { return };
+        let i = self.queue_index.get();
+        {
+            let mut q = self.queue.borrow_mut();
+            if q.get(i + 1) != Some(&next.id) {
+                q.truncate(i + 1);
+                q.push(next.id.clone());
+            }
+        }
+        self.play_index(i + 1, None, None, None, None);
+    }
+
+    pub fn play_previous(self: &Rc<Self>) {
+        if self.sync_active.get() {
+            let Some(id) = self.sync_item.borrow().clone() else { return };
+            if self.queue_index.get() > 0 {
+                self.sync_request(move || async move { syncplay::previous_item(id).await });
+            }
+            return;
+        }
+        if self.queue_index.get() > 0 {
+            self.play_index(self.queue_index.get() - 1, None, None, None, None);
+        }
+    }
+
+    pub fn dismiss_up_next(&self) {
+        self.show_up_next.set(false);
+        self.up_next_dismissed.set(true);
+        self.changed();
+    }
+
+    pub fn select_audio(self: &Rc<Self>, index: i32) {
+        let Some(pb) = self.playback.borrow().clone() else { return };
+        if pb.audio_index == Some(index) {
+            return;
+        }
+        if !pb.is_transcoding() {
+            let ord = pb.audio_streams().iter().filter(|s| !s.is_external).position(|s| s.index == index);
+            if let Some(o) = ord {
+                self.engine.select_audio(o as i32);
+                if let Some(p) = self.playback.borrow_mut().as_mut() {
+                    p.audio_index = Some(index);
+                    p.audio_ordinal = Some(o as i32);
+                }
+                self.send_progress();
+                self.changed();
+                return;
+            }
+        }
+        self.reload(Some(index), Some(pb.subtitle_index.unwrap_or(-1)), false);
+    }
+
+    /// `index` = MediaStream index, or -1 for off.
+    pub fn select_subtitle(self: &Rc<Self>, index: i32) {
+        let Some(pb) = self.playback.borrow().clone() else { return };
+        let set = |me: &Rc<Self>, idx: Option<i32>, sel: SubSelection| {
+            me.engine.select_subtitle(sel);
+            if let Some(p) = me.playback.borrow_mut().as_mut() {
+                p.subtitle_index = idx;
+                p.subtitle = sel;
+            }
+            me.send_progress();
+            me.changed();
+        };
+        if index == -1 {
+            if pb.is_transcoding() && pb.subtitle_index.is_some() && !pb.external_subs.iter().any(|e| Some(e.jellyfin_index) == pb.subtitle_index) {
+                self.reload(pb.audio_index, Some(-1), false);
+            } else {
+                set(self, None, SubSelection::Off);
+            }
+            return;
+        }
+        if pb.external_subs.iter().any(|e| e.jellyfin_index == index) {
+            set(self, Some(index), SubSelection::External(index));
+            return;
+        }
+        if !pb.is_transcoding() {
+            if let Some(o) = pb.subtitle_streams().iter().filter(|s| !s.is_external).position(|s| s.index == index) {
+                set(self, Some(index), SubSelection::Embedded(o as i32));
+                return;
+            }
+        }
+        self.reload(pb.audio_index, Some(index), false);
+    }
+
+    /// Subtitle search needs the server: not for downloads played offline or live TV.
+    pub fn can_search_subtitles(&self) -> bool {
+        let (Some(pb), Some(it)) = (self.playback.borrow().clone(), self.item.borrow().clone()) else { return false };
+        !pb.offline && self.client().is_some() && !pb.source.is_infinite_stream && !matches!(it.kind(), "TvChannel" | "Program")
+    }
+
+    /// A subtitle was just downloaded to the server: switch to it (side-loaded, or by reloading).
+    pub fn on_subtitle_downloaded(self: &Rc<Self>, stream: Option<MediaStream>) {
+        let Some(pb) = self.playback.borrow().clone() else { return };
+        let Some(id) = self.item.borrow().as_ref().map(|i| i.id.clone()) else { return };
+        let Some(c) = self.client() else { return };
+        let me = self.clone();
+        rt::spawn_local(async move {
+            let c2 = c.clone();
+            let id2 = id.clone();
+            let fresh = match rt::run(async move { c2.item(&id2).await }).await {
+                Ok(f) => f,
+                Err(e) => return me.set_notice(humanize(&e)),
+            };
+            me.item.replace(Some(fresh.clone()));
+            let fresh_source = fresh.media_sources.iter().find(|s| s.id == pb.source.id).or(fresh.media_sources.first()).cloned();
+            let target = stream.as_ref().and_then(|s| fresh_source.as_ref().and_then(|fs| fs.media_streams.iter().find(|m| m.is("Subtitle") && m.index == s.index).cloned()));
+            let Some(target) = target else {
+                return me.set_notice(t("Subtitles downloaded. The server is still adding them; they'll be in the subtitle list in a moment."));
+            };
+            let fresh_streams = fresh_source.map(|s| s.media_streams).unwrap_or_default();
+            let unchanged = pb.source.media_streams.iter().all(|o| fresh_streams.iter().any(|f| f.index == o.index && f.kind == o.kind && f.codec == o.codec && f.language == o.language && f.is_external == o.is_external));
+            let label = target.display_title.clone().or(target.language.clone()).unwrap_or_default();
+            if pb.is_transcoding() || !unchanged {
+                me.set_notice(f("Subtitles downloaded: {a0}", &[("a0", &label)]));
+                me.reload(pb.audio_index, Some(target.index), false);
+                return;
+            }
+            let format = match target.codec.as_deref().map(|c| c.to_lowercase()).as_deref() {
+                Some("vtt") | Some("webvtt") => "vtt",
+                Some("ass") => "ass",
+                Some("ssa") => "ssa",
+                _ => "srt",
+            };
+            let src = pb.source.id.clone().unwrap_or(id.clone());
+            let url = c.url(&format!("Videos/{id}/{src}/Subtitles/{}/0/Stream.{format}", target.index), &crate::api::Q::new());
+            let sub = ExternalSub { jellyfin_index: target.index, url: me.engine_url(&url), codec: Some(format.into()), language: target.language.clone(), title: target.display_title.clone().or(target.title.clone()) };
+            if let Some(p) = me.playback.borrow_mut().as_mut() {
+                p.source.media_streams = fresh_streams.clone();
+                p.external_subs.retain(|e| e.jellyfin_index != sub.jellyfin_index);
+                p.external_subs.push(ExternalSub { url: url.clone(), ..sub.clone() });
+                p.subtitle_index = Some(target.index);
+                p.subtitle = SubSelection::External(target.index);
+            }
+            me.engine.add_external_subtitle(sub);
+            me.set_notice(f("Subtitles downloaded: {a0}", &[("a0", &label)]));
+            me.send_progress();
+        });
+    }
+
+    pub fn set_max_bitrate(self: &Rc<Self>, bps: Option<i64>) {
+        self.max_bitrate_override.set(bps);
+        let Some(pb) = self.playback.borrow().clone() else { return };
+        self.reload(pb.audio_index, Some(pb.subtitle_index.unwrap_or(-1)), false);
+    }
+
+    /// The server converts this video (in place of Android's "use the other player").
+    pub fn force_transcode(self: &Rc<Self>) {
+        let pb = self.playback.borrow().clone();
+        self.reload(pb.as_ref().and_then(|p| p.audio_index), pb.as_ref().map(|p| p.subtitle_index.unwrap_or(-1)), true);
+    }
+
+    pub fn retry(self: &Rc<Self>) {
+        let pb = self.playback.borrow().clone();
+        if pb.is_none() {
+            let i = self.queue_index.get();
+            if !self.queue.borrow().is_empty() {
+                self.play_index(i, None, None, None, None);
+            }
+            return;
+        }
+        self.tried_fallback.set(false);
+        self.reload(pb.as_ref().and_then(|p| p.audio_index), pb.as_ref().and_then(|p| p.subtitle_index), false);
+    }
+
+    /// Resolves the current item again at the current position (track, quality or conversion change).
+    fn reload(self: &Rc<Self>, audio: Option<i32>, subtitle: Option<i32>, force_transcode: bool) {
+        let pos = self.engine.state().position_ms;
+        let Some(id) = self.queue.borrow().get(self.queue_index.get()).cloned() else { return };
+        let source_id = self.playback.borrow().as_ref().filter(|p| !p.offline).and_then(|p| p.source.id.clone());
+        self.report_stop();
+        let generation = self.load_gen.get() + 1;
+        self.load_gen.set(generation);
+        self.loading.set(true);
+        self.error.replace(None);
+        self.changed();
+        let me = self.clone();
+        rt::spawn_local(async move {
+            let r: anyhow::Result<Resolved> = async {
+                let c = me.client().ok_or_else(|| Message(t("Not signed in").into()))?;
+                let mb = me.current_max_bitrate();
+                rt::run(async move { resolver::resolve(&c, &id, mb, pos, source_id, audio, subtitle, force_transcode).await }).await
+            }
+            .await;
+            if me.load_gen.get() != generation {
+                return;
+            }
+            match r {
+                Ok(res) => me.start_engine(res, pos),
+                Err(e) => {
+                    me.error.replace(Some(humanize(&e)));
+                    me.loading.set(false);
+                    me.changed();
+                }
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- engine events, tick
+
+    fn on_engine_change(self: &Rc<Self>) {
+        let st = self.engine.state();
+        if st.play_when_ready && !st.ended && self.sleep_paused.get() {
+            self.sleep_paused.set(false);
+            self.keep_awake(true);
+        }
+        if let Some(err) = st.error.clone() {
+            self.on_engine_error(err);
+        } else if st.ended {
+            if !self.finished.get() && self.playback.borrow().is_some() && !self.loading.get() {
+                self.on_ended();
+            }
+        } else {
+            self.send_progress();
+        }
+        self.changed();
+    }
+
+    fn on_engine_error(self: &Rc<Self>, message: String) {
+        let Some(pb) = self.playback.borrow().clone() else { return };
+        if self.loading.get() {
+            return;
+        }
+        if self.tried_fallback.get() || pb.offline || pb.is_transcoding() {
+            if self.error.borrow().is_none() {
+                self.error.replace(Some(message));
+                self.changed();
+            }
+            return;
+        }
+        // Direct play failed: let the server convert it.
+        self.tried_fallback.set(true);
+        self.set_notice(t("Direct play failed - transcoding"));
+        self.reload(pb.audio_index, Some(pb.subtitle_index.unwrap_or(-1)), true);
+    }
+
+    fn on_ended(self: &Rc<Self>) {
+        self.report_stop();
+        if self.sleep_at_end.get() {
+            self.sleep_at_end.set(false);
+            self.sleep_at.set(None);
+            self.sleep_paused.set(true);
+            self.close();
+            return;
+        }
+        let autoplay = prefs::load().autoplay_next;
+        if self.sync_active.get() {
+            let id = self.sync_item.borrow().clone();
+            let has_next = self.queue.borrow().get(self.queue_index.get() + 1).is_some();
+            match id {
+                Some(id) if has_next && autoplay => self.sync_request(move || async move { syncplay::next_item(id).await }),
+                _ => self.close(),
+            }
+            return;
+        }
+        if self.next_item.borrow().is_some() && autoplay {
+            self.play_next();
+        } else {
+            self.close();
+        }
+    }
+
+    fn tick(self: &Rc<Self>) {
+        if self.playback.borrow().is_none() || self.loading.get() {
+            return;
+        }
+        let st = self.engine.state();
+        if let Some(at) = self.sleep_at.get() {
+            if now_ms() >= at {
+                self.sleep_now();
+            }
+        }
+        if self.sync_active.get() {
+            self.sync_tick(&st);
+        }
+        if !self.reported_start.get() && ((!st.buffering && st.duration_ms > 0) || st.position_ms > 0) {
+            self.reported_start.set(true);
+            self.report(Report::Start);
+        }
+        let p = prefs::load();
+        let pos_ticks = ms_to_ticks(st.position_ms);
+        let seg = self
+            .segments
+            .borrow()
+            .iter()
+            .find(|s| matches!(s.kind.as_str(), "Intro" | "Outro" | "Recap" | "Preview" | "Commercial") && pos_ticks >= s.start_ticks && pos_ticks < s.end_ticks - 20_000_000 && !self.skipped.borrow().contains(&seg_key(s)))
+            .cloned();
+        let mode = match seg.as_ref().map(|s| s.kind.as_str()) {
+            Some("Intro") | Some("Recap") | Some("Preview") | Some("Commercial") => p.skip_intro.clone(),
+            Some("Outro") => p.skip_outro.clone(),
+            _ => "OFF".into(),
+        };
+        let before = self.active_segment.borrow().clone();
+        match (&seg, mode.as_str()) {
+            (None, _) => {
+                self.active_segment.replace(None);
+            }
+            (Some(s), "AUTO") if !self.sync_active.get() => {
+                self.active_segment.replace(Some(s.clone()));
+                self.skip_segment(true);
+            }
+            (Some(s), "AUTO") | (Some(s), "ASK") => {
+                self.active_segment.replace(Some(s.clone()));
+            }
+            _ => {
+                self.active_segment.replace(None);
+            }
+        }
+        let remaining = st.duration_ms - st.position_ms;
+        let outro_started = self.segments.borrow().iter().any(|s| s.kind == "Outro" && pos_ticks >= s.start_ticks);
+        let up = self.next_item.borrow().is_some() && !self.up_next_dismissed.get() && st.duration_ms > 0 && ((1..=30_000).contains(&remaining) || outro_started);
+        let changed = before != *self.active_segment.borrow() || up != self.show_up_next.get();
+        self.show_up_next.set(up);
+        let now = wall_ms();
+        if now - self.last_report.get() > 10_000 && st.play_when_ready {
+            self.last_report.set(now);
+            self.send_progress();
+        }
+        if changed {
+            self.changed();
+        }
+    }
+
+    // ---------------------------------------------------------------- reports
+
+    fn current_report(&self) -> Option<ProgressReport> {
+        let pb = self.playback.borrow().clone()?;
+        let it = self.item.borrow().clone()?;
+        let st = self.engine.state();
+        Some(ProgressReport {
+            item_id: it.id,
+            media_source_id: pb.source.id.clone(),
+            play_session_id: pb.play_session_id.clone(),
+            position_ticks: ms_to_ticks(st.position_ms),
+            is_paused: !st.play_when_ready,
+            play_method: pb.play_method.clone(),
+            audio_stream_index: pb.audio_index,
+            subtitle_stream_index: Some(pb.subtitle_index.unwrap_or(-1)),
+            live_stream_id: pb.source.live_stream_id.clone(),
+            playback_rate: st.speed,
+            is_muted: self.engine.muted(),
+            volume_level: Some(self.engine.volume()),
+        })
+    }
+
+    /// Sends a report. A download watched offline is noted on the phone instead and sent later.
+    fn report(&self, kind: Report) {
+        let Some(r) = self.current_report() else { return };
+        let pb = self.playback.borrow().clone();
+        let offline = pb.as_ref().is_some_and(|p| p.offline);
+        let runtime = self.item.borrow().as_ref().and_then(|i| i.run_time_ticks).unwrap_or(0);
+        let keep = move |r: &ProgressReport| {
+            if offline {
+                let played = runtime > 0 && r.position_ticks as f64 >= runtime as f64 * 0.9;
+                downloads::save_offline_progress(&r.item_id, r.position_ticks, played);
+            }
+        };
+        let client = self.client();
+        let Some(c) = client.filter(|_| !offline || net::is_online()) else {
+            keep(&r);
+            return;
+        };
+        let transcode_session = pb.as_ref().filter(|p| p.is_transcoding()).and_then(|p| p.play_session_id.clone());
+        let live = pb.as_ref().and_then(|p| p.source.live_stream_id.clone());
+        let r2 = r.clone();
+        rt::spawn_local(async move {
+            let ok = rt::run(async move {
+                let res = match kind {
+                    Report::Start => c.report_start(&r2).await,
+                    Report::Progress => c.report_progress(&r2).await,
+                    Report::Stopped => {
+                        let res = c.report_stopped(&r2).await;
+                        if let Some(s) = transcode_session {
+                            c.stop_encoding(&s).await;
+                        }
+                        if let Some(l) = live {
+                            c.close_live_stream(&l).await;
+                        }
+                        res
+                    }
+                };
+                if let Err(e) = &res {
+                    tracing::warn!("playback report failed: {e}");
+                }
+                res.is_ok()
+            })
+            .await;
+            if !ok {
+                keep(&r);
+            }
+        });
+    }
+
+    fn send_progress(&self) {
+        if self.reported_start.get() {
+            self.report(Report::Progress);
+        }
+    }
+
+    fn report_stop(&self) {
+        if !self.reported_start.replace(false) {
+            return;
+        }
+        self.report(Report::Stopped);
+        // What was watched shows on Home and the item's page straight away.
+        if let Some(id) = self.item.borrow().as_ref().map(|i| i.id.clone()) {
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || crate::ui::events::emit(&id, None, None));
+        }
+    }
+
+    /// Closes the player (Back, the end, a "stop" from another device).
+    pub fn close(&self) {
+        if self.closed.replace(true) {
+            return;
+        }
+        tracing::debug!("player: closing");
+        self.finished.set(true);
+        if self.sync_active.get() {
+            rt::spawn_local(async { syncplay::set_ignore_wait(true).await });
+        }
+        self.report_stop();
+        self.engine.release();
+        self.keep_awake(false);
+        ACTIVE.with(|a| {
+            let mut a = a.borrow_mut();
+            if a.as_ref().is_some_and(|p| std::ptr::eq(p.as_ref(), self)) {
+                *a = None;
+            }
+        });
+        screen::hide(self);
+        crate::data::accounts::media_stopped();
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Report {
+    Start,
+    Progress,
+    Stopped,
+}
+
+fn seg_key(s: &MediaSegment) -> String {
+    s.id.clone().unwrap_or_else(|| format!("{}-{}", s.kind, s.start_ticks))
+}
+
+/// Index of the first chapter that starts after `pos` (ms), or None at the last one.
+pub fn chapter_after(starts: &[i64], pos: i64) -> Option<usize> {
+    starts.iter().position(|s| *s > pos + 500)
+}
+
+/// The chapter "previous chapter" goes to: the start of this one, or the one before when this one
+/// began less than three seconds ago.
+pub fn chapter_before(starts: &[i64], pos: i64) -> Option<usize> {
+    if starts.is_empty() {
+        return None;
+    }
+    let current = starts.iter().rposition(|s| *s <= pos).unwrap_or(0);
+    Some(if pos - starts[current] < 3_000 && current > 0 { current - 1 } else { current })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chapters() {
+        let s = [0, 60_000, 120_000];
+        assert_eq!(chapter_after(&s, 30_000), Some(1));
+        assert_eq!(chapter_after(&s, 130_000), None);
+        assert_eq!(chapter_before(&s, 61_000), Some(0));
+        assert_eq!(chapter_before(&s, 70_000), Some(1));
+    }
+}
