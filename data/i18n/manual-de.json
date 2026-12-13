@@ -1,1 +1,22 @@
-{}
+{
+"  (this app)": "  (diese App)",
+"A settings file holds JellyCtrl's own settings only: no password, sign-in, PIN or key, and no accounts or downloads. The app lock is never changed by a file, and a file can turn \"Let other devices control this phone\" off but not on.": "Eine Einstellungsdatei enthält nur die eigenen Einstellungen von JellyCtrl: kein Passwort, keine Anmeldung, keine PIN und keinen Schlüssel, und keine Konten oder Downloads. Die App-Sperre wird nie durch eine Datei geändert, und eine Datei kann „Andere Geräte dürfen dieses Handy steuern\" ausschalten, aber nicht einschalten.",
+"Allow JellyCtrl to show the progress of downloads in a notification? You can change this in Settings.": "Darf JellyCtrl den Fortschritt von Downloads in einer Benachrichtigung zeigen? Du kannst das in den Einstellungen ändern.",
+"Applies to text subtitles. Picture subtitles (PGS, DVD) are drawn as they are.": "Gilt für Text-Untertitel. Bild-Untertitel (PGS, DVD) werden so gezeigt, wie sie sind.",
+"Copied": "Kopiert",
+"Couldn't open the keyring to keep your sign-in safe.": "Der Schlüsselbund konnte nicht geöffnet werden, um deine Anmeldung sicher aufzubewahren.",
+"Download progress shows in a notification once you allow it. The music controls are always on the lock screen and in the quick settings.": "Der Fortschritt von Downloads erscheint in einer Benachrichtigung, sobald du es erlaubst. Die Musiksteuerung ist immer auf dem Sperrbildschirm und in den Schnelleinstellungen.",
+"GStreamer, with your server converting what it can't play": "GStreamer, wobei dein Server umwandelt, was es nicht abspielen kann",
+"JellyCtrl can show the progress of downloads in a notification.": "JellyCtrl kann den Fortschritt von Downloads in einer Benachrichtigung zeigen.",
+"Music that's already playing and downloads in progress carry on while JellyCtrl is locked, with their controls on the lock screen. They keep the sign-in they need in memory until they stop; anything new needs an unlock.": "Bereits laufende Musik und laufende Downloads gehen weiter, während JellyCtrl gesperrt ist, mit ihren Steuerelementen auf dem Sperrbildschirm. Sie behalten die nötige Anmeldung im Speicher, bis sie enden; alles Neue erfordert ein Entsperren.",
+"Not now": "Nicht jetzt",
+"Now playing": "Läuft gerade",
+"Only do this if trying again doesn't help. The list that can't be opened is kept aside on this phone, not deleted, but JellyCtrl won't show it. The downloaded files stay on the phone too, without being listed: download a title again to get it back in the list.": "Mach das nur, wenn erneutes Versuchen nicht hilft. Die Liste, die sich nicht öffnen lässt, wird auf diesem Handy beiseitegelegt, nicht gelöscht, aber JellyCtrl zeigt sie nicht an. Auch die heruntergeladenen Dateien bleiben auf dem Handy, ohne aufgelistet zu werden: Lade einen Titel erneut herunter, um ihn wieder in der Liste zu haben.",
+"Running {a0}%": "Läuft {a0} %",
+"The progress of downloads stays hidden. Switch this on to allow it.": "Der Fortschritt von Downloads bleibt verborgen. Schalte das ein, um ihn zu zeigen.",
+"Up and down for volume, sideways to seek, double-tap a side to skip": "Hoch und runter für die Lautstärke, seitwärts zum Spulen, doppelt auf eine Seite tippen zum Springen",
+"Volume {a0}%": "Lautstärke {a0} %",
+"{a0} fps": "{a0} fps",
+"{a0}%": "{a0} %",
+"{a0}%  ·  {a1} of {a2}": "{a0} %  ·  {a1} von {a2}"
+}
