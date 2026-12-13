@@ -51,6 +51,8 @@ fn main() -> gtk::glib::ExitCode {
         theme::set_options(p.system_accent, p.reduce_transparency);
         // Music, a video or downloads keep the sign-in in memory while the app is locked.
         data::accounts::set_media_busy(|| music::is_running() || player::is_open() || data::downloads::busy());
+        // The live connection for remote control and Watch together.
+        data::socket::start();
         let quit = gio::SimpleAction::new("quit", None);
         let a = app.clone();
         quit.connect_activate(move |_, _| a.quit());

@@ -5,3 +5,6 @@ pub mod downloads;
 pub mod keys;
 pub mod lock;
 pub mod prefs;
+pub mod remote_target;
+pub mod socket;
+pub mod syncplay;

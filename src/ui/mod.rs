@@ -47,6 +47,7 @@ pub fn open_target(win: &Window, target: &str) {
         "livetv" => livetv::open(win),
         "remote" => remote::open(win),
         "syncplay" => syncplay::open(win),
+        "subsearch" if !arg.is_empty() => crate::player::search_subtitles(win, arg, Box::new(|| {})),
         "admin" => admin::open(win),
         "now-playing" => crate::music::open_now_playing(win),
         "app-lock" => lock::pin_request(win, lock::Request::Enable, || {}),

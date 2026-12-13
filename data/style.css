@@ -112,3 +112,27 @@ button.user-pick { padding: 4px; border-radius: 14px; }
 button.avatar-button { padding: 0; }
 button.avatar-button avatar { border-radius: 12px; }
 .mini-slot > * { margin: 0 12px 8px 12px; }
+
+/* player: always dark, content first (PlayerScreen.kt) */
+.player-root { background: #000000; color: #FFFFFF; }
+.player-controls { background: linear-gradient(to bottom, alpha(#000000, 0.72) 0%, transparent 22%, transparent 68%, alpha(#000000, 0.72) 100%); }
+.player-title { color: #FFFFFF; font-weight: 600; font-size: 1.1em; }
+.player-sub, .player-muted { color: #8E929B; }
+.player-sub { font-family: monospace; font-size: 0.85em; }
+.player-mono { font-family: monospace; font-weight: 500; color: #FFFFFF; }
+.player-mono.player-muted { color: #8E929B; }
+button.player-square { min-width: 44px; min-height: 44px; padding: 0; border-radius: 14px; background: alpha(#111215, 0.85); color: #FFFFFF; border: 1px solid #1F2025; }
+button.player-square.player-big { min-width: 56px; min-height: 56px; border-radius: 18px; -gtk-icon-size: 28px; }
+button.player-play { min-width: 88px; min-height: 88px; border-radius: 30px; background: var(--accent-bg-color); color: var(--accent-fg-color); -gtk-icon-size: 40px; }
+button.player-flat { color: #FFFFFF; min-height: 36px; }
+button.player-chapter label { font-family: monospace; color: #8E929B; }
+scale.player-seek trough { min-height: 4px; border-radius: 2px; background: alpha(#FFFFFF, 0.25); }
+scale.player-seek highlight { background: var(--accent-bg-color); border-radius: 2px; }
+scale.player-seek slider { min-width: 16px; min-height: 16px; background: var(--accent-bg-color); border: none; box-shadow: none; }
+.player-preview { border-radius: 14px; border: 1px solid #1F2025; background: #000000; }
+.player-hint { padding: 12px 20px; border-radius: 16px; background: alpha(#000000, 0.72); border: 1px solid #1F2025; color: #FFFFFF; font-family: monospace; font-size: 1.1em; }
+.player-notice { padding: 10px 16px; border-radius: 14px; background: alpha(#000000, 0.72); border: 1px solid #1F2025; color: #FFFFFF; font-weight: 500; }
+button.player-skip { padding: 12px 22px; border-radius: 16px; background: var(--accent-bg-color); color: var(--accent-fg-color); font-weight: 700; }
+.player-upnext { padding: 12px; border-radius: 22px; background: alpha(#111215, 0.96); border: 1px solid #1F2025; color: #FFFFFF; }
+.player-error { background: alpha(#000000, 0.92); color: #FFFFFF; }
+row.selected-row label.title { color: var(--ctrl-accent-text); }
