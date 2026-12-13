@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=JellyCtrl
+GenericName=Media player
+Comment=Movies, shows, music and Live TV from your Jellyfin server
+Exec=jellyctrl %U
+Icon=com.vknxworks.JellyCtrl
+Terminal=false
+Categories=AudioVideo;Video;Audio;Player;TV;GTK;
+Keywords=Jellyfin;movies;shows;music;Live TV;media;
+MimeType=x-scheme-handler/jellyctrl;
+StartupNotify=true
+X-Purism-FormFactor=Workstation;Mobile;

@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The one window: a navigation stack (tabs at the bottom, pushed screens on top), toasts, the
+//! sign-in flow when there's no account yet, and the app lock watching when you leave and come back.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use adw::prelude::*;
+
+#[derive(Clone)]
+pub struct Window(Rc<Inner>);
+
+struct Inner {
+    win: adw::ApplicationWindow,
+    nav: adw::NavigationView,
+    toasts: adw::ToastOverlay,
+    overlay: gtk::Overlay,
+    tabs: RefCell<Option<adw::ViewStack>>,
+    /// Where the mini player goes on pushed screens (under them) and on the tabs (above the tab bar).
+    bottom_slot: gtk::Box,
+    home_slot: RefCell<Option<gtk::glib::WeakRef<gtk::Box>>>,
+    /// Whose library the home screen shows (rebuilt when the account changes).
+    shown_account: RefCell<Option<String>>,
+}
+
+thread_local! {
+    static CURRENT: RefCell<Option<Window>> = const { RefCell::new(None) };
+}
+
+impl Window {
+    pub fn new(app: &adw::Application) -> Self {
+        let nav = adw::NavigationView::new();
+        let toasts = adw::ToastOverlay::new();
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        nav.set_vexpand(true);
+        column.append(&nav);
+        let bottom_slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        bottom_slot.add_css_class("mini-slot");
+        column.append(&bottom_slot);
+        toasts.set_child(Some(&column));
+        let overlay = gtk::Overlay::new();
+        overlay.set_child(Some(&toasts));
+        let win = adw::ApplicationWindow::builder()
+            .application(app)
+            .title("JellyCtrl")
+            .default_width(400)
+            .default_height(800)
+            .width_request(360)
+            .height_request(294)
+            .content(&overlay)
+            .build();
+        // While music plays or downloads run, closing the window keeps them going in the background
+        // (Android's media and download services).
+        win.connect_close_request(|w| {
+            if crate::background_busy() {
+                w.set_visible(false);
+                crate::ui::lock::on_background();
+                gtk::glib::Propagation::Stop
+            } else {
+                if let Some(a) = w.application() {
+                    a.quit();
+                }
+                gtk::glib::Propagation::Proceed
+            }
+        });
+        win.connect_is_active_notify(|w| {
+            crate::set_foreground(w.is_active() || w.is_visible());
+            if w.is_active() {
+                crate::ui::lock::on_foreground();
+            } else {
+                crate::ui::lock::on_background();
+            }
+        });
+        win.connect_visible_notify(|w| crate::set_foreground(w.is_visible()));
+        let this = Self(Rc::new(Inner { win, nav, toasts, overlay, tabs: RefCell::new(None), bottom_slot, home_slot: RefCell::new(None), shown_account: RefCell::new(None) }));
+        CURRENT.with(|c| c.replace(Some(this.clone())));
+        let w = this.clone();
+        this.0.nav.connect_visible_page_notify(move |_| w.place_mini_player());
+        this
+    }
+
+    pub fn current() -> Option<Window> {
+        CURRENT.with(|c| c.borrow().clone())
+    }
+    pub fn present(&self) {
+        self.0.win.present();
+    }
+    pub fn widget(&self) -> &adw::ApplicationWindow {
+        &self.0.win
+    }
+    pub fn nav(&self) -> &adw::NavigationView {
+        &self.0.nav
+    }
+    /// The layer over everything (the easter egg and the full-screen player play there).
+    pub fn overlay(&self) -> &gtk::Overlay {
+        &self.0.overlay
+    }
+    pub fn push(&self, p: &adw::NavigationPage) {
+        self.0.nav.push(p);
+    }
+    pub fn pop(&self) {
+        self.0.nav.pop();
+    }
+    pub fn toast(&self, t: &str) {
+        let toast = adw::Toast::new(&gtk::glib::markup_escape_text(t));
+        toast.set_timeout(4);
+        self.0.toasts.add_toast(toast);
+    }
+    pub fn set_tabs(&self, s: Option<adw::ViewStack>) {
+        self.0.tabs.replace(s);
+    }
+    /// Shows a main tab ("home", "search", "library"), closing pushed screens.
+    pub fn select_tab(&self, name: &str) {
+        self.0.nav.pop_to_tag("home");
+        if let Some(s) = self.0.tabs.borrow().as_ref() {
+            s.set_visible_child_name(name);
+        }
+    }
+
+    /// The home screen's place for the mini player, above the tab bar.
+    pub fn set_home_mini_slot(&self, slot: &gtk::Box) {
+        self.0.home_slot.replace(Some(slot.downgrade()));
+        self.place_mini_player();
+    }
+
+    /// Puts the mini player above the tab bar on the tabs, under pushed screens, and nowhere on the
+    /// Now playing screen, the video player and the lock screens.
+    pub fn place_mini_player(&self) {
+        let mini = crate::music::mini_player(self);
+        let tag = self.0.nav.visible_page().and_then(|p| p.tag()).map(|t| t.to_string()).unwrap_or_default();
+        let target: Option<gtk::Box> = match tag.as_str() {
+            "home" => self.0.home_slot.borrow().as_ref().and_then(|w| w.upgrade()),
+            "now-playing" | "player" | "lock" | "pin" | "blank" | "signin" => None,
+            _ => Some(self.0.bottom_slot.clone()),
+        };
+        let parent = mini.parent().and_downcast::<gtk::Box>();
+        if parent.as_ref() == target.as_ref() {
+            return;
+        }
+        if let Some(p) = parent {
+            p.remove(&mini);
+        }
+        if let Some(t) = target {
+            t.append(&mini);
+        }
+    }
+
+    /// Builds the main screen for the account in use, or the sign-in flow when there is none, and
+    /// the lock screen over it when the app lock is on and closed.
+    pub fn start(&self) {
+        if crate::data::lock::enabled() && !crate::data::lock::is_open() {
+            // Nothing of the library is shown (or even fetched) while locked.
+            self.0.shown_account.replace(None);
+            self.0.nav.replace(&[blank()]);
+            crate::ui::lock::lock_screen(self);
+            return;
+        }
+        crate::data::accounts::activate_saved();
+        self.show_main();
+    }
+
+    /// After the lock screen: the library again (rebuilt if the account changed meanwhile).
+    pub fn unlocked(&self) {
+        let key = crate::data::accounts::active().map(|s| s.account.key());
+        if key.is_some() && *self.0.shown_account.borrow() == key && self.0.nav.find_page("home").is_some() {
+            self.0.nav.pop_to_tag("home");
+        } else {
+            self.show_main();
+        }
+    }
+
+    /// The home screen for the account in use, or the sign-in flow.
+    pub fn show_main(&self) {
+        let session = crate::data::accounts::active();
+        self.0.shown_account.replace(session.as_ref().map(|s| s.account.key()));
+        self.set_tabs(None);
+        match session {
+            Some(_) => self.0.nav.replace(&[crate::ui::home::page(self)]),
+            None => self.0.nav.replace(&[crate::ui::signin::page(self, false)]),
+        }
+        crate::data::accounts::changed();
+    }
+}
+
+fn blank() -> adw::NavigationPage {
+    adw::NavigationPage::builder().title("JellyCtrl").tag("blank").child(&gtk::Box::new(gtk::Orientation::Vertical, 0)).build()
+}
