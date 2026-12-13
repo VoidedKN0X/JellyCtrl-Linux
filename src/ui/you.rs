@@ -85,7 +85,8 @@ pub fn open(win: &Window) {
     let w = win.clone();
     g.add(&widgets::nav_row(t("Control another device"), Some(t("Play and pause Jellyfin on your TV or browser")), Some("video-display-symbolic"), move || crate::ui::remote::open(&w)));
     let w = win.clone();
-    g.add(&widgets::nav_row(t("Watch together"), Some(t("Play in step with others (SyncPlay)")), Some("system-users-symbolic"), move || crate::ui::syncplay::open(&w)));
+    let sync_summary = crate::data::syncplay::group().map(|g| f("In \"{a0}\"", &[("a0", &g.group_name)])).unwrap_or_else(|| t("Play in step with others (SyncPlay)").to_string());
+    g.add(&widgets::nav_row(t("Watch together"), Some(&sync_summary), Some("system-users-symbolic"), move || crate::ui::syncplay::open(&w)));
     let w = win.clone();
     g.add(&widgets::nav_row(t("Sign in another device"), Some(t("Approve a Quick Connect code")), Some("dialog-password-symbolic"), move || quick_connect(&w)));
     body.append(&g.root);
