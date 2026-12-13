@@ -47,7 +47,7 @@ pub fn open_target(win: &Window, target: &str) {
         "livetv" => livetv::open(win),
         "remote" => remote::open(win),
         "syncplay" => syncplay::open(win),
-        "admin" => admin::open(win),
+        "admin" => admin::open_target(win, &parts),
         "now-playing" => crate::music::open_now_playing(win),
         "app-lock" => lock::pin_request(win, lock::Request::Enable, || {}),
         "signin" => signin::open_add(win),
