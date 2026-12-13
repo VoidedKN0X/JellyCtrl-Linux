@@ -16,3 +16,12 @@ pub fn delete_all() {}
 pub fn local_file(_item_id: &str) -> Option<std::path::PathBuf> {
     None
 }
+
+/// Subtitles saved with a download: (file, language, title).
+pub fn local_subtitles(_item_id: &str) -> Vec<(std::path::PathBuf, Option<String>, Option<String>)> {
+    vec![]
+}
+
+/// Remembers how far a download was watched offline (or that it was finished), to send to the
+/// server once it can be reached.
+pub fn save_offline_progress(_item_id: &str, _position_ticks: i64, _played: bool) {}

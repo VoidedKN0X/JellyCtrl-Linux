@@ -22,3 +22,7 @@ pub fn play_queue(_win: &Window, _ids: Vec<String>, _start_index: usize, _start_
 pub fn is_open() -> bool {
     false
 }
+
+/// Search and download subtitles for `item_id` with the server's subtitle plugins
+/// (SubtitleSearch.kt); `on_done` runs after one was downloaded (the page reloads).
+pub fn search_subtitles(_win: &Window, _item_id: &str, _on_done: Box<dyn Fn()>) {}
