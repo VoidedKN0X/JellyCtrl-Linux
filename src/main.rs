@@ -50,6 +50,8 @@ fn main() -> gtk::glib::ExitCode {
         theme::init("/com/vknxworks/JellyCtrl", &p.theme);
         theme::set_options(p.system_accent, p.reduce_transparency);
         // Music, a video or downloads keep the sign-in in memory while the app is locked.
+        // The download list is read and unfinished downloads continue (also at login, --background).
+        data::downloads::start();
         data::accounts::set_media_busy(|| music::is_running() || player::is_open() || data::downloads::busy());
         let quit = gio::SimpleAction::new("quit", None);
         let a = app.clone();

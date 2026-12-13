@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 pub mod actions;
+pub mod backup;
 pub mod admin;
 pub mod cards;
 pub mod detail;
@@ -9,6 +10,7 @@ pub mod events;
 pub mod favorites;
 pub mod fmt;
 pub mod home;
+pub mod home_layout;
 pub mod home_tab;
 pub mod images;
 pub mod library;
@@ -42,7 +44,11 @@ pub fn open_target(win: &Window, target: &str) {
         "play" if !arg.is_empty() => crate::player::play(win, arg, None),
         "you" => you::open(win),
         "settings" => settings::open(win),
+        "home-layout" => home_layout::open(win),
+        "accounts" => you::accounts_page(win),
+        "quick-connect" => you::quick_connect(win),
         "downloads" => downloads::open(win),
+        "download" if !arg.is_empty() => downloads::test_download(win, arg),
         "favorites" => favorites::open(win),
         "livetv" => livetv::open(win),
         "remote" => remote::open(win),
