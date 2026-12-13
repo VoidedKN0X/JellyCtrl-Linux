@@ -47,7 +47,9 @@ fn main() -> gtk::glib::ExitCode {
     let app = adw::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
     app.connect_startup(|app| {
         let p = data::prefs::load();
-        theme::init("/com/vknxworks/JellyCtrl", &p.theme);
+        // For checking screens on a device: JELLYCTRL_THEME=light|dark|black overrides the setting.
+        let theme = std::env::var("JELLYCTRL_THEME").unwrap_or(p.theme.clone());
+        theme::init("/com/vknxworks/JellyCtrl", &theme);
         theme::set_options(p.system_accent, p.reduce_transparency);
         // Music, a video or downloads keep the sign-in in memory while the app is locked.
         data::accounts::set_media_busy(|| music::is_running() || player::is_open() || data::downloads::busy());
