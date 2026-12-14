@@ -3,7 +3,7 @@
 A native GTK4/libadwaita version of [JellyCtrl](https://github.com/VoidedKN0X/JellyCtrl), the app
 for your [Jellyfin](https://jellyfin.org) server, for Linux phones (postmarketOS/Alpine, Phosh).
 Watch movies and shows, listen to music, watch Live TV and manage your server. Written in Rust
-against Jellyfin's REST API, with the Ctrl series look of the Android app, and GStreamer as the
+against Jellyfin's REST API, with the Android app's "Ctrl Tonal" look, and GStreamer as the
 player. No Android runtime, no emulation, no web view.
 
 Part of the Ctrl series by VKNXWorks.
@@ -87,8 +87,10 @@ Connect codes for other devices, several accounts and servers, change your passw
 ArrCtrl** and **Request in SeerrCtrl** from movie and series pages (when those apps are
 installed), `jellyctrl://item?…` links from ArrCtrl's "Play in JellyCtrl", settings backup and
 restore in the same file format as the Android app (settings only, never sign-ins or the PIN),
-light, dark and black themes, the system accent colour or JellyCtrl's own, reduced transparency,
-a tablet layout, and English, Dutch, French and German (following the phone's language).
+the **Ctrl Tonal look** (every screen built from deep tones of one colour, worked out from your
+phone's accent colour with "Colour from wallpaper", on by default, or from JellyCtrl's own teal;
+solid rounded cards, a floating pill tab bar, and "Reduce transparency" for a solid one), light,
+dark and black themes, a tablet layout, and English, Dutch, French and German (following the phone's language).
 
 Not possible on Phosh: hiding the app in screenshots and in the app switcher (no such feature
 exists for apps there), picture-in-picture, the brightness swipe gesture (apps can't set the
@@ -97,7 +99,9 @@ player here, with the server converting what it can't play) and its hardware-dec
 is decoded in software: the phone's V4L2 hardware decoders hang on every seek and resume point), and
 audio passthrough (the phone has no HDMI or S/PDIF output; the setting is kept for backups).
 Download progress shows as a notification text that updates, as Phosh has no progress
-notifications. "Forgot PIN?" asks for your fingerprint first when one is enrolled, as Phosh
+notifications. "Colour from wallpaper" uses the accent colour you pick in Phosh's settings, as
+Phosh has no colours taken from the wallpaper itself, and the tab bar is see-through without
+blurring what is under it (GTK can't blur behind a widget). "Forgot PIN?" asks for your fingerprint first when one is enrolled, as Phosh
 offers apps no way to ask for the phone's own screen lock.
 
 ## Build

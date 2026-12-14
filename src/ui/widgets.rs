@@ -19,14 +19,61 @@ pub const BOTTOM_CLEARANCE: i32 = 96;
 
 // ---------------------------------------------------------------- pages
 
-/// A pushed screen: header with back button and title, `content` below (put it in [scroll] yourself
-/// when it should scroll). Returns the page and its header (for actions).
+/// A pushed screen: Android's sub top bar (square back button, the title on the left), `content`
+/// below (put it in [scroll] yourself when it should scroll). Returns the page and its header (for
+/// actions: pack_end).
 pub fn page(title: &str, content: &impl IsA<gtk::Widget>) -> (adw::NavigationPage, adw::HeaderBar) {
-    let header = adw::HeaderBar::new();
+    let header = back_bar(title);
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&header);
     tv.set_content(Some(content));
     (adw::NavigationPage::builder().title(if title.is_empty() { "JellyCtrl" } else { title }).child(&tv).build(), header)
+}
+
+/// The top bar of a pushed screen (CtrlSubTopBar): a 44 square back button with a thin edge, then
+/// the title in bold on the left; actions go on the right (pack_end). The back button hides on the
+/// first page (nothing to go back to).
+pub fn back_bar(title: &str) -> adw::HeaderBar {
+    let hb = adw::HeaderBar::builder().show_back_button(false).show_start_title_buttons(false).show_end_title_buttons(false).css_classes(["ctrl-backbar"]).build();
+    hb.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
+    let back = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(t("Back")).css_classes(["square-button"]).valign(gtk::Align::Center).action_name("navigation.pop").build();
+    hb.pack_start(&back);
+    if !title.is_empty() {
+        hb.pack_start(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-title"]).valign(gtk::Align::Center).build());
+    }
+    hb.connect_map(move |hb| {
+        let page = hb.ancestor(adw::NavigationPage::static_type()).and_downcast::<adw::NavigationPage>();
+        let nav = hb.ancestor(adw::NavigationView::static_type()).and_downcast::<adw::NavigationView>();
+        let can = match (page, nav) {
+            (Some(p), Some(n)) => n.previous_page(&p).is_some(),
+            _ => true,
+        };
+        back.set_visible(can);
+    });
+    hb
+}
+
+/// A light tick through feedbackd, like Android's haptic feedback (switches, the tab bar).
+pub fn haptic(event: &'static str) {
+    thread_local! {
+        static FEEDBACK: RefCell<Option<gtk::gio::DBusProxy>> = const { RefCell::new(None) };
+    }
+    let send = move |p: &gtk::gio::DBusProxy| {
+        let hints = glib::VariantDict::new(None).end();
+        p.call("TriggerFeedback", Some(&(crate::app_id(), event, hints, -1i32).to_variant()), gtk::gio::DBusCallFlags::NONE, 1000, gtk::gio::Cancellable::NONE, |_| {});
+    };
+    match FEEDBACK.with(|f| f.borrow().clone()) {
+        Some(p) => send(&p),
+        None => {
+            let flags = gtk::gio::DBusProxyFlags::DO_NOT_LOAD_PROPERTIES | gtk::gio::DBusProxyFlags::DO_NOT_CONNECT_SIGNALS;
+            gtk::gio::DBusProxy::for_bus(gtk::gio::BusType::Session, flags, None, "org.sigxcpu.Feedback", "/org/sigxcpu/Feedback", "org.sigxcpu.Feedback", gtk::gio::Cancellable::NONE, move |r| {
+                if let Ok(p) = r {
+                    send(&p);
+                    FEEDBACK.with(|f| f.replace(Some(p)));
+                }
+            });
+        }
+    }
 }
 
 /// A vertical box in a scrolled, width-clamped column (the usual screen body).
@@ -98,11 +145,17 @@ impl Group {
     }
 }
 
+/// A row's icon in its small rounded tile (GroupRow: 36, corners 12, the raised tone, icon 18).
+pub fn row_tile(name: &str) -> gtk::Image {
+    let i = gtk::Image::from_icon_name(name);
+    i.add_css_class("row-tile");
+    i.set_valign(gtk::Align::Center);
+    i
+}
+
 fn prefix_icon(row: &adw::ActionRow, icon: Option<&str>) {
     if let Some(i) = icon {
-        let img = gtk::Image::from_icon_name(i);
-        img.add_css_class("dim-label");
-        row.add_prefix(&img);
+        row.add_prefix(&row_tile(i));
     }
 }
 
@@ -141,11 +194,13 @@ pub fn switch_row(title: &str, subtitle: Option<&str>, icon: Option<&str>, activ
         r.set_subtitle(&glib::markup_escape_text(s));
     }
     if let Some(i) = icon {
-        let img = gtk::Image::from_icon_name(i);
-        img.add_css_class("dim-label");
-        r.add_prefix(&img);
+        r.add_prefix(&row_tile(i));
     }
-    r.connect_active_notify(move |r| on(r.is_active()));
+    r.connect_active_notify(move |r| {
+        // A light tick when flipped, like the system switches (islandToggle).
+        haptic(if r.is_active() { "button-pressed" } else { "button-released" });
+        on(r.is_active())
+    });
     r
 }
 

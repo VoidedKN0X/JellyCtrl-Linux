@@ -66,8 +66,7 @@ fn main() -> gtk::glib::ExitCode {
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::IconTheme::for_display(&display).add_resource_path("/com/vknxworks/JellyCtrl/icons");
         }
-        theme::init("/com/vknxworks/JellyCtrl", &theme);
-        theme::set_options(p.system_accent, p.reduce_transparency);
+        theme::init("/com/vknxworks/JellyCtrl", &theme, p.wallpaper_colour, p.reduce_transparency);
         // Music, a video or downloads keep the sign-in in memory while the app is locked.
         // The download list is read and unfinished downloads continue (also at login, --background).
         data::downloads::start();
