@@ -38,7 +38,7 @@ pub fn avatar_button(win: &Window) -> gtk::Widget {
 
 /// A header with the JellyCtrl wordmark, the remote-control button and the profile picture.
 pub fn top_bar(win: &Window) -> adw::HeaderBar {
-    let h = adw::HeaderBar::new();
+    let h = adw::HeaderBar::builder().css_classes(["tab-top"]).build();
     h.set_show_title(false);
     h.pack_start(&gtk::Label::builder().label("JellyCtrl").css_classes(["ctrl-wordmark"]).margin_start(4).build());
     h.pack_end(&avatar_button(win));

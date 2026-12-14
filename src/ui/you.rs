@@ -29,7 +29,7 @@ pub fn open(win: &Window) {
     let client = session.client.clone();
 
     // Who you are.
-    let header = gtk::Box::builder().spacing(16).margin_start(18).margin_end(18).margin_top(8).margin_bottom(18).build();
+    let header = gtk::Box::builder().spacing(16).margin_start(20).margin_end(20).margin_top(8).margin_bottom(18).build();
     let url = acc.user_image_tag.as_deref().map(|tag| client.user_image_url(&acc.user_id, Some(tag)));
     let avatar = crate::ui::images::avatar(url.as_deref(), &acc.user_name, 68);
     avatar.add_css_class("you-avatar");
@@ -121,8 +121,8 @@ pub fn open(win: &Window) {
     // Donations: the one accent button on the page.
     let w = win.clone();
     let support = widgets::cta(t("Support JellyCtrl"), Some("emblem-favorite-symbolic"), move |_| widgets::open_url(&w, SPONSOR_URL));
-    support.set_margin_start(18);
-    support.set_margin_end(18);
+    support.set_margin_start(20);
+    support.set_margin_end(20);
     support.set_margin_top(16);
     body.append(&support);
     let sub = widgets::text(t("JellyCtrl is free and open source. Sponsor development on GitHub"), &["dim-label", "caption"]);
@@ -196,8 +196,8 @@ pub fn quick_connect(win: &Window) {
     let Some(session) = accounts::active() else { return };
     let acc = session.account;
     let body = gtk::Box::new(gtk::Orientation::Vertical, 20);
-    body.set_margin_start(18);
-    body.set_margin_end(18);
+    body.set_margin_start(20);
+    body.set_margin_end(20);
     body.set_margin_top(16);
     body.append(&widgets::text(t("On the other device, choose Quick Connect when signing in. Type the six-digit code it shows and it signs in as you."), &["dim-label"]));
     body.append(&widgets::text(

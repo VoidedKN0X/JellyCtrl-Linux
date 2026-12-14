@@ -83,9 +83,9 @@ fn content(win: &Window, views: Vec<Item>) -> gtk::Widget {
             art.add_overlay(&shade);
             let info = gtk::Box::new(gtk::Orientation::Vertical, 4);
             info.set_valign(gtk::Align::End);
-            info.set_margin_start(18);
+            info.set_margin_start(20);
             info.set_margin_bottom(16);
-            info.set_margin_end(18);
+            info.set_margin_end(20);
             if let Some(ct) = &v.collection_type {
                 info.append(&widgets::label(ct));
             }

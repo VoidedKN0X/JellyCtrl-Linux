@@ -14,7 +14,7 @@ use crate::ui::images;
 use crate::ui::window::Window;
 
 /// Side margin of screens (Gutter).
-pub const GUTTER: i32 = 18;
+pub const GUTTER: i32 = 20;
 
 /// Makes `w` call `on_long` on a long press or right click (the item menu).
 pub fn on_long_press(w: &impl IsA<gtk::Widget>, on_long: Rc<dyn Fn()>) {

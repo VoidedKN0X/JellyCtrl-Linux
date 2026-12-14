@@ -288,8 +288,8 @@ fn featured(win: &Window, client: &Client, items: &[Item]) -> gtk::Widget {
         o.add_overlay(&shade);
         let info = gtk::Box::new(gtk::Orientation::Vertical, 10);
         info.set_valign(gtk::Align::End);
-        info.set_margin_start(18);
-        info.set_margin_end(18);
+        info.set_margin_start(20);
+        info.set_margin_end(20);
         info.set_margin_bottom(18);
         let lab = widgets::label(&f("NEW · {a0} OF {a1}", &[("a0", &(i + 1)), ("a1", &n)]));
         lab.add_css_class("accent-text");

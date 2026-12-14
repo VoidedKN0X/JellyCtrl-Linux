@@ -95,7 +95,7 @@ pub fn mini_player(_win: &Window) -> gtk::Widget {
     let next = icon_button("media-skip-forward-symbolic", t("Next track"), &["flat"], super::next);
     row.append(&next);
     card.append(&row);
-    let bar = gtk::ProgressBar::builder().css_classes(["mini-progress"]).margin_start(18).margin_end(18).build();
+    let bar = gtk::ProgressBar::builder().css_classes(["mini-progress"]).margin_start(20).margin_end(20).build();
     card.append(&bar);
     let click = gtk::GestureClick::new();
     click.connect_released(|g, _, x, y| {

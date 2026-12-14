@@ -39,22 +39,26 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 
 /* Sub screen top bars (CtrlSubTopBar): a 44 square back button with a thin edge, the title on the left
    (headlineSmall: 24, bold, tight). */
-headerbar.ctrl-backbar { padding: 8px 8px 8px 12px; min-height: 52px; background: var(--window-bg-color); box-shadow: none; }
-headerbar.ctrl-backbar .square-button { min-width: 44px; min-height: 44px; margin-right: 6px; }
+/* With the header bar's own 6 a side: the back square and the last action 20 from the edges (Gutter). */
+headerbar.ctrl-backbar { padding: 8px 14px 8px 14px; min-height: 52px; background: var(--window-bg-color); box-shadow: none; }
+headerbar.ctrl-backbar .start > .square-button { min-width: 44px; min-height: 44px; margin-right: 6px; }
 headerbar.ctrl-backbar .square-button image { -gtk-icon-size: 20px; }
 .back-title { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
 
 /* Shared Ctrl pieces */
 /* CtrlWordmark: "JellyCtrl", titleSmall (15, semibold) in the muted tone. */
 .ctrl-wordmark { font-weight: 600; font-size: 15px; color: var(--ctrl-muted); }
+/* A tab's top bar: with the header bar's own 6 and the wordmark's 4, the wordmark 20 in, the profile
+   picture 20 from the right (Gutter). */
+headerbar.tab-top { padding-left: 10px; padding-right: 14px; }
 /* TabTitle: headlineSmall, semibold. */
-.tab-title { font-size: 24px; font-weight: 600; letter-spacing: -0.5px; margin: 14px 18px 10px 18px; }
+.tab-title { font-size: 24px; font-weight: 600; letter-spacing: -0.5px; margin: 14px 20px 10px 20px; }
 /* Section labels (CtrlType.Label): the system font, 11, upper case, in the muted tone. */
 .ctrl-label { font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--ctrl-muted); }
 /* Settings groups (Ui.kt Group): the label and footer 16 in from the card's edge. */
-.group-title { margin: 18px 34px 8px 34px; }
+.group-title { margin: 18px 36px 8px 36px; }
 .group-footer { margin: 8px 34px 0 34px; font-size: 0.85em; color: var(--ctrl-muted); }
-.group-body { margin: 0 18px; }
+.group-body { margin: 0 20px; }
 /* CtrlType.Mono: since "System fonts only" the system font at 12 (only logs and codes stay monospace). */
 .mono { font-size: 12px; }
 .numeric { font-feature-settings: "tnum"; }
@@ -159,7 +163,7 @@ row.plugin-problem .subtitle { color: var(--error-color); }
 .art.session-art { border-radius: 10px; }
 /* music */
 .mini-player { border-radius: 28px; background: var(--card-bg-color); border: none; }
-.mini-slot-home > .mini-player { margin: 0 18px; }
+.mini-slot-home > .mini-player { margin: 0 20px; }
 .art.mini-art, .art.music-art { border-radius: 12px; }
 .art.np-art { border-radius: 28px; }
 button.mini-play { min-width: 44px; min-height: 44px; border-radius: 999px; padding: 0; background: var(--ctrl-strong); color: var(--ctrl-on-strong); }
