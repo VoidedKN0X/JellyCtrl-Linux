@@ -122,10 +122,22 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     let mini_slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
     mini_slot.add_css_class("mini-slot-home");
     bottom.append(&mini_slot);
+    // The bar floats over the page with the page blurred behind it (blurbar.rs).
+    // What the bar blurs gets the page colour, so nothing sharp shows through the blur.
+    stack.add_css_class("ctrl-blur-source");
+    let bar = crate::ui::blurbar::BlurBar::new(&bar, &stack, 999.0, false);
+    bar.set_halign(gtk::Align::Center);
     bottom.append(&bar);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&stack));
     overlay.add_overlay(&bottom);
+    // JELLYCTRL_TEST_FRAMES=12 (test instances): after 12 s, scrolls the visible tab for 4 s and prints
+    // the frame times (with or without blur: CTRL_BLUR=0).
+    if crate::test_mode() {
+        if let Some(secs) = std::env::var("JELLYCTRL_TEST_FRAMES").ok().and_then(|v| v.parse().ok()) {
+            crate::ui::frametest::schedule(&stack, secs);
+        }
+    }
     // Tablets and foldables: the tabs move to the header, the floating bar goes.
     let wide = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MinWidth, 700.0, adw::LengthUnit::Sp));
     wide.add_setter(&bar, "visible", Some(&false.to_value()));

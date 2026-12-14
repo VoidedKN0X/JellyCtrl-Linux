@@ -93,7 +93,7 @@ installed), `jellyctrl://item?…` links from ArrCtrl's "Play in JellyCtrl", set
 restore in the same file format as the Android app (settings only, never sign-ins or the PIN),
 the **Ctrl Tonal look** (every screen built from deep tones of one colour, worked out from your
 phone's accent colour with "Colour from wallpaper", on by default, or from JellyCtrl's own teal;
-solid rounded cards, a floating pill tab bar, and "Reduce transparency" for a solid one), light,
+solid rounded cards, a floating pill tab bar that blurs what scrolls under it, and "Reduce transparency" for a solid one), light,
 dark and black themes, a tablet layout, and English, Dutch, French and German (following the phone's language).
 
 Not possible on Phosh: hiding the app in screenshots and in the app switcher (no such feature
@@ -104,8 +104,7 @@ hardware decoder is used whenever it works, software decoding when it doesn't; t
 for backups), and audio passthrough (the phone has no HDMI or S/PDIF output; the setting is kept for backups).
 Download progress shows as a notification text that updates, as Phosh has no progress
 notifications. "Colour from wallpaper" uses the accent colour you pick in Phosh's settings, as
-Phosh has no colours taken from the wallpaper itself, and the tab bar is see-through without
-blurring what is under it (GTK can't blur behind a widget). "Forgot PIN?" asks for your fingerprint first when one is enrolled, as Phosh
+Phosh has no colours taken from the wallpaper itself. "Forgot PIN?" asks for your fingerprint first when one is enrolled, as Phosh
 offers apps no way to ask for the phone's own screen lock.
 
 ## Build
@@ -128,6 +127,8 @@ For checking screens on a device: `JELLYCTRL_TAB=search`, `JELLYCTRL_PAGE=you` (
 `JELLYCTRL_TEST_SEEKS=8:600000,20:30000` seeks the player (after 8 s to 600000 ms, …).
 `JELLYCTRL_HW_DECODE=0` decodes video in software only, and in a test instance
 `JELLYCTRL_TEST_DIPS=20,40` fakes a short network buffering dip after 20 and 40 s.
+`JELLYCTRL_TEST_FRAMES=12` scrolls the visible tab for 4 s after 12 s and prints the frame times
+(`CTRL_BLUR=0` turns the tab bar's blur off, `CTRL_BLUR_RADIUS=20` sets its radius).
 
 **Playback diagnostics**: when a video stutters or gets stuck, `~/.local/state/jellyctrl/playback.log`
 (the one before it in `playback.log.1`, 256 KB each) tells why. It holds only technical facts:
