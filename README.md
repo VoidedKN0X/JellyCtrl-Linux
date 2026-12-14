@@ -113,6 +113,8 @@ For checking screens on a device: `JELLYCTRL_TAB=search`, `JELLYCTRL_PAGE=you` (
 `downloads`, `item/<id>`, `play/<id>`, `admin`, `livetv`, `now-playing`, …),
 `JELLYCTRL_THEME=light`, `JELLYCTRL_SEARCH=<text>` and
 `JELLYCTRL_SIGNIN='<address>|<user>|<password>'` (signs in when there's no account yet).
+`JELLYCTRL_TEST=1` runs a separate test instance (its own app ID and keyring items; point
+`XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` at a temporary folder too).
 
 ## License
 

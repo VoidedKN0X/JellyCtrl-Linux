@@ -130,7 +130,8 @@ impl Window {
         let tag = self.0.nav.visible_page().and_then(|p| p.tag()).map(|t| t.to_string()).unwrap_or_default();
         let target: Option<gtk::Box> = match tag.as_str() {
             "home" => self.0.home_slot.borrow().as_ref().and_then(|w| w.upgrade()),
-            "now-playing" | "player" | "lock" | "pin" | "blank" | "signin" => None,
+            "now-playing" | "lock" | "pin" | "blank" | "signin" => None,
+            t if t.starts_with("player-") => None,
             _ => Some(self.0.bottom_slot.clone()),
         };
         let parent = mini.parent().and_downcast::<gtk::Box>();

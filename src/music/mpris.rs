@@ -13,7 +13,9 @@ use gtk::prelude::TextureExt;
 use super::{Repeat, State};
 
 const PATH: &str = "/org/mpris/MediaPlayer2";
-const NAME: &str = "org.mpris.MediaPlayer2.jellyctrl";
+fn name() -> &'static str {
+    if crate::test_mode() { "org.mpris.MediaPlayer2.jellyctrl.test" } else { "org.mpris.MediaPlayer2.jellyctrl" }
+}
 
 const XML: &str = r#"<node>
  <interface name="org.mpris.MediaPlayer2">
@@ -226,7 +228,7 @@ pub fn start() {
     }
     let id = gio::bus_own_name(
         gio::BusType::Session,
-        NAME,
+        name(),
         gio::BusNameOwnerFlags::NONE,
         |conn, _| register(&conn),
         |_, _| update(&super::state()),

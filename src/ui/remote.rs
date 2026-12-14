@@ -81,7 +81,7 @@ pub fn session_card(win: &Window, s: &SessionInfo, client: &Client, show_user: b
     names.set_hexpand(true);
     names.append(&gtk::Label::builder().label(s.device_name.as_deref().unwrap_or(t("Device"))).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build());
     let info: Vec<String> = [s.client.clone(), s.application_version.clone(), if show_user { s.user_name.clone() } else { None }, s.remote_end_point.clone()].into_iter().flatten().collect();
-    names.append(&gtk::Label::builder().label(info.join("  ·  ")).xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).build());
+    names.append(&gtk::Label::builder().label(info.join("  ·  ")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["caption", "dim-label"]).build());
     top.append(&names);
     let cmd = {
         let (win, client, id, done) = (win.clone(), client.clone(), s.id.clone(), on_changed.clone());
@@ -128,7 +128,7 @@ pub fn session_card(win: &Window, s: &SessionInfo, client: &Client, show_user: b
             let codecs: Vec<String> = [tc.video_codec.clone(), tc.audio_codec.clone()].into_iter().flatten().collect();
             line.push_str(&format!("  ·  {}", codecs.join("/")));
         }
-        col.append(&gtk::Label::builder().label(line).xalign(0.0).wrap(true).css_classes(["caption", "mono", "dim-label"]).build());
+        col.append(&gtk::Label::builder().label(line).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["caption", "mono", "dim-label"]).build());
         if dur > 0 {
             col.append(&widgets::progress(pos as f64 / dur as f64, "accent"));
         }

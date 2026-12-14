@@ -76,7 +76,11 @@ fn now_ms() -> i64 {
 pub fn show(p: &Rc<Player>) {
     let ui = Rc::new(build(p));
     register(&ui);
-    let page = adw::NavigationPage::builder().title(t("Play")).tag("player").child(&ui.root).build();
+    // A tag of its own: the page of a player that was just closed is still in the view while it
+    // slides out, and a second page with the same tag isn't pushed (another video started then).
+    static SERIAL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let tag = format!("player-{}", SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let page = adw::NavigationPage::builder().title(t("Play")).tag(tag.as_str()).child(&ui.root).build();
     page.add_css_class("player-page");
     // Leaving by Back (or a swipe): the player closes. Covered by the lock screen: it waits, paused.
     {
@@ -313,7 +317,7 @@ fn build(p: &Rc<Player>) -> Ui {
     let eb = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).build();
     let retry = widgets::cta(t("Try again"), None, |_| {});
     let convert = gtk::Button::builder().css_classes(["secondary-button"]).build();
-    convert.set_child(Some(&adw::ButtonContent::builder().label(t("Converted by the server")).icon_name("emblem-synchronizing-symbolic").build()));
+    convert.set_child(Some(&adw::ButtonContent::builder().label(t("Converted by the server")).icon_name("view-refresh-symbolic").build()));
     eb.append(&retry);
     eb.append(&convert);
     inner.append(&eb);

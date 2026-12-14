@@ -278,8 +278,9 @@ impl Client {
                 403 => crate::i18n::t("Not allowed for this user").to_string(),
                 404 => crate::i18n::t("Not found").to_string(),
                 _ => {
+                    // An HTML page (a proxy's or CDN's error page) says nothing readable.
                     let t = redact(text.chars().take(300).collect::<String>().trim());
-                    if t.is_empty() { format!("HTTP {status}") } else { t }
+                    if t.is_empty() || t.starts_with('<') { format!("HTTP {status}") } else { t }
                 }
             };
             return Err(ApiError { status, message }.into());

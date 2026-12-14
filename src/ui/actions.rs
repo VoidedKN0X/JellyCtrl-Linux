@@ -130,7 +130,7 @@ pub fn sheet(win: &Window, item: &Item) {
     }
     {
         let (w, id) = (w.clone(), it.id.clone());
-        a.push(Action::new(if played { "object-select-symbolic" } else { "emblem-ok-symbolic" }, if played { t("Mark as unwatched") } else { t("Mark as watched") }, move || set_played(&w, &id, !played, || {})));
+        a.push(Action::new(if played { "object-select-symbolic" } else { "object-select-symbolic" }, if played { t("Mark as unwatched") } else { t("Mark as watched") }, move || set_played(&w, &id, !played, || {})));
     }
     {
         let (w, id) = (w.clone(), it.id.clone());

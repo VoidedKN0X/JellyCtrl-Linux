@@ -37,8 +37,24 @@ pub struct LoadRequest {
 
 const FLAG_TEXT: u32 = 0x4;
 
+/// Work on the pipeline, done in order on the engine's own thread.
+type Job = Box<dyn FnOnce(&gst::Element) + Send>;
+
+/// The engine's thread stopped what played before: the main loop starts the new address (going
+/// from NULL needs the main loop: gtk4paintablesink waits for it there), then lets the thread go on.
+struct Start {
+    generation: u64,
+    uri: String,
+    suburi: Option<String>,
+    flags: Option<(u32, glib::Type)>,
+    offset: i64,
+    done: std::sync::mpsc::Sender<()>,
+}
+
 pub struct Engine {
     playbin: gst::Element,
+    /// The gtk4paintablesink (inside glsinkbin when there's GL).
+    sink: gst::Element,
     paintable: gdk::Paintable,
     state: RefCell<EngineState>,
     on_change: RefCell<Option<Rc<dyn Fn()>>>,
@@ -58,6 +74,12 @@ pub struct Engine {
     is_live: Cell<bool>,
     buffering_pct: Cell<i32>,
     _bus: RefCell<Option<gst::bus::BusWatchGuard>>,
+    /// State changes, seeks and track switches go to the engine's thread, never the main loop:
+    /// the V4L2 decoders can block there until GTK hands back the frames it shows, which it can
+    /// only do from the main loop (that was a frozen window for good).
+    jobs: RefCell<Option<std::sync::mpsc::Sender<Job>>>,
+    starts: async_channel::Sender<Start>,
+    load_gen: Cell<u64>,
 }
 
 impl Engine {
@@ -76,8 +98,19 @@ impl Engine {
             sink.clone()
         };
         playbin.set_property("video-sink", &video_sink);
+        let (jtx, jrx) = std::sync::mpsc::channel::<Job>();
+        let pb = playbin.clone();
+        std::thread::Builder::new().name("jellyctrl-player".into()).spawn(move || {
+            while let Ok(job) = jrx.recv() {
+                job(&pb);
+            }
+            // Closed: stop for good (off the main loop too).
+            let _ = pb.set_state(gst::State::Null);
+        })?;
+        let (stx, srx) = async_channel::unbounded::<Start>();
         let e = Rc::new(Engine {
             playbin,
+            sink: sink.clone(),
             paintable,
             state: RefCell::new(EngineState { speed: 1.0, ..Default::default() }),
             on_change: RefCell::new(None),
@@ -94,6 +127,32 @@ impl Engine {
             is_live: Cell::new(false),
             buffering_pct: Cell::new(100),
             _bus: RefCell::new(None),
+            jobs: RefCell::new(Some(jtx)),
+            starts: stx,
+            load_gen: Cell::new(0),
+        });
+        let weak = Rc::downgrade(&e);
+        glib::MainContext::default().spawn_local(async move {
+            while let Ok(st) = srx.recv().await {
+                let Some(e) = weak.upgrade() else { break };
+                // Only the newest load starts (an older one was replaced while it waited).
+                if st.generation == e.load_gen.get() && e.jobs.borrow().is_some() {
+                    let pb = &e.playbin;
+                    pb.set_property("uri", &st.uri);
+                    pb.set_property("suburi", st.suburi);
+                    set_flags(pb, st.flags);
+                    if pb.find_property("text-offset").is_some() {
+                        pb.set_property("text-offset", st.offset);
+                    }
+                    match pb.set_state(gst::State::Paused) {
+                        Ok(gst::StateChangeSuccess::NoPreroll) => e.is_live.set(true),
+                        Ok(_) => e.is_live.set(false),
+                        Err(_) => e.state.borrow_mut().error = Some(crate::i18n::t("This file can't be played or transcoded for this device").into()),
+                    }
+                    e.changed();
+                }
+                let _ = st.done.send(());
+            }
         });
         // Subtitle look: textoverlay elements appear inside playbin as it plugs things together.
         let (tx, rx) = async_channel::unbounded::<gst::Element>();
@@ -127,6 +186,19 @@ impl Engine {
         Ok(e)
     }
 
+    fn set_show_preroll(&self, on: bool) {
+        if self.sink.find_property("show-preroll-frame").is_some() && self.sink.property::<bool>("show-preroll-frame") != on {
+            self.sink.set_property("show-preroll-frame", on);
+        }
+    }
+
+    /// Runs `job` on the engine's thread, after what was asked before.
+    fn run(&self, job: impl FnOnce(&gst::Element) + Send + 'static) {
+        if let Some(tx) = self.jobs.borrow().as_ref() {
+            let _ = tx.send(Box::new(job));
+        }
+    }
+
     pub fn paintable(&self) -> gdk::Paintable {
         self.paintable.clone()
     }
@@ -158,75 +230,75 @@ impl Engine {
 
     /// Loads `req` (stops what played before).
     pub fn load(&self, req: LoadRequest) {
-        let _ = self.playbin.set_state(gst::State::Null);
+        let generation = self.load_gen.get() + 1;
+        self.load_gen.set(generation);
         self.seeking_to.set(None);
         self.overlays.borrow_mut().clear();
-        self.playbin.set_property("uri", &req.url);
         let ext = match req.subtitle {
             SubSelection::External(i) => req.external_subs.iter().find(|s| s.jellyfin_index == i),
             _ => None,
         };
-        self.playbin.set_property("suburi", ext.map(|s| s.url.clone()));
+        let (uri, suburi) = (req.url.clone(), ext.map(|s| s.url.clone()));
         self.loaded_external.set(ext.map(|s| s.jellyfin_index));
         self.selection.set(req.subtitle);
         self.audio_ordinal.set(req.audio_ordinal);
         self.pending_seek.set(if req.start_ms > 0 { Some(req.start_ms) } else { None });
+        // Starting further in: the first picture isn't shown before the seek there. GTK would hold
+        // on to it, and the flush of a V4L2 decoder for that seek waits until it gets every picture
+        // back, so the video stood still.
+        self.set_show_preroll(req.start_ms <= 0);
         self.pending_tracks.set(true);
         {
             let mut s = self.state.borrow_mut();
             *s = EngineState { play_when_ready: !req.paused, buffering: true, speed: 1.0, ..Default::default() };
         }
         self.buffering_pct.set(100);
-        self.apply_text_flag();
-        let _ = self.playbin.set_property("text-offset", self.delay_ms.get() * 1_000_000);
+        self.is_live.set(false);
         self.req.replace(Some(req));
-        match self.playbin.set_state(gst::State::Paused) {
-            Ok(gst::StateChangeSuccess::NoPreroll) => self.is_live.set(true),
-            Ok(_) => self.is_live.set(false),
-            Err(_) => {
-                self.state.borrow_mut().error = Some(crate::i18n::t("This file can't be played or transcoded for this device").into());
+        let flags = self.text_flags();
+        let offset = self.delay_ms.get() * 1_000_000;
+        let starts = self.starts.clone();
+        self.run(move |pb| {
+            let _ = pb.set_state(gst::State::Null);
+            let (done, wait) = std::sync::mpsc::channel();
+            if starts.send_blocking(Start { generation, uri, suburi, flags, offset, done }).is_ok() {
+                // Nothing else touches the pipeline until the main loop has started it.
+                let _ = wait.recv();
             }
-        }
+        });
         self.changed();
     }
 
-    fn apply_text_flag(&self) {
+    /// playbin's flags with text on or off for the current subtitle choice.
+    fn text_flags(&self) -> Option<(u32, glib::Type)> {
         let flags = self.playbin.property_value("flags");
-        if let Ok(v) = flags.transform::<u32>() {
-            let mut bits = v.get::<u32>().unwrap_or(0);
-            if self.selection.get() == SubSelection::Off {
-                bits &= !FLAG_TEXT;
-            } else {
-                bits |= FLAG_TEXT;
-            }
-            if let Ok(nv) = glib::Value::from(bits).transform_with_type(flags.type_()) {
-                self.playbin.set_property_from_value("flags", &nv);
-            }
+        let mut bits = flags.transform::<u32>().ok()?.get::<u32>().unwrap_or(0);
+        if self.selection.get() == SubSelection::Off {
+            bits &= !FLAG_TEXT;
+        } else {
+            bits |= FLAG_TEXT;
         }
+        Some((bits, flags.type_()))
     }
 
     fn apply_tracks(&self) {
-        if let Some(a) = self.audio_ordinal.get() {
-            let n: i32 = self.playbin.property("n-audio");
-            if a >= 0 && a < n {
-                self.playbin.set_property("current-audio", a);
-            }
-        }
+        let audio = self.audio_ordinal.get().filter(|a| *a >= 0 && *a < self.playbin.property::<i32>("n-audio"));
         let n_text: i32 = self.playbin.property("n-text");
-        match self.selection.get() {
-            SubSelection::Off => {}
-            SubSelection::Embedded(i) => {
-                if i < n_text {
-                    self.playbin.set_property("current-text", i);
-                }
+        let text = match self.selection.get() {
+            SubSelection::Off => None,
+            SubSelection::Embedded(i) => Some(i).filter(|i| *i < n_text),
+            SubSelection::External(_) => Some(n_text - 1).filter(|i| *i >= 0),
+        };
+        let flags = self.text_flags();
+        self.run(move |pb| {
+            if let Some(a) = audio {
+                pb.set_property("current-audio", a);
             }
-            SubSelection::External(_) => {
-                if n_text > 0 {
-                    self.playbin.set_property("current-text", n_text - 1);
-                }
+            if let Some(t) = text {
+                pb.set_property("current-text", t);
             }
-        }
-        self.apply_text_flag();
+            set_flags(pb, flags);
+        });
     }
 
     fn on_message(&self, msg: &gst::Message) {
@@ -245,12 +317,17 @@ impl Engine {
             }
             MessageView::AsyncDone(_) => {
                 self.seeking_to.set(None);
+                if self.pending_seek.get().is_none() {
+                    self.set_show_preroll(true);
+                }
                 if self.pending_tracks.replace(false) {
                     self.apply_tracks();
                 }
                 if let Some(ms) = self.pending_seek.take() {
                     self.seeking_to.set(Some(ms));
-                    let _ = self.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_mseconds(ms.max(0) as u64));
+                    self.run(move |pb| {
+                        let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_mseconds(ms.max(0) as u64));
+                    });
                     return;
                 }
                 self.state.borrow_mut().buffering = false;
@@ -289,7 +366,9 @@ impl Engine {
         let want = if s.play_when_ready && (self.buffering_pct.get() >= 100 || self.is_live.get()) && !s.ended { gst::State::Playing } else { gst::State::Paused };
         let (_, cur, pending) = self.playbin.state(gst::ClockTime::ZERO);
         if cur != want && pending != want {
-            let _ = self.playbin.set_state(want);
+            self.run(move |pb| {
+                let _ = pb.set_state(want);
+            });
         }
     }
 
@@ -322,11 +401,13 @@ impl Engine {
         let speed = self.state.borrow().speed;
         let pos = gst::ClockTime::from_mseconds(ms as u64);
         self.seeking_to.set(Some(ms));
-        if (speed - 1.0).abs() < 0.001 {
-            let _ = self.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, pos);
-        } else {
-            let _ = self.playbin.seek(speed, gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, gst::SeekType::Set, pos, gst::SeekType::None, gst::ClockTime::NONE);
-        }
+        self.run(move |pb| {
+            if (speed - 1.0).abs() < 0.001 {
+                let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, pos);
+            } else {
+                let _ = pb.seek(speed, gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, gst::SeekType::Set, pos, gst::SeekType::None, gst::ClockTime::NONE);
+            }
+        });
         self.update_target();
         self.changed();
     }
@@ -334,14 +415,16 @@ impl Engine {
     pub fn set_speed(&self, speed: f64) {
         self.state.borrow_mut().speed = speed;
         if let Some(p) = self.playbin.query_position::<gst::ClockTime>() {
-            let _ = self.playbin.seek(speed, gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, gst::SeekType::Set, p, gst::SeekType::None, gst::ClockTime::NONE);
+            self.run(move |pb| {
+                let _ = pb.seek(speed, gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, gst::SeekType::Set, p, gst::SeekType::None, gst::ClockTime::NONE);
+            });
         }
         self.changed();
     }
 
     pub fn select_audio(&self, ordinal: i32) {
         self.audio_ordinal.set(Some(ordinal));
-        self.playbin.set_property("current-audio", ordinal);
+        self.run(move |pb| pb.set_property("current-audio", ordinal));
     }
 
     /// Embedded subtitles switch in place; another external file reloads at the same spot.
@@ -436,15 +519,17 @@ impl Engine {
         self.playbin.set_property("mute", m);
     }
 
+    /// Stops for good: the engine's thread shuts the pipeline down once it's done with what was
+    /// asked before, so a decoder that takes its time to stop never holds up the window.
     pub fn release(&self) {
-        let _ = self.playbin.set_state(gst::State::Null);
         self._bus.replace(None);
         self.on_change.replace(None);
+        self.jobs.replace(None);
     }
 }
 
-impl Drop for Engine {
-    fn drop(&mut self) {
-        let _ = self.playbin.set_state(gst::State::Null);
+fn set_flags(pb: &gst::Element, flags: Option<(u32, glib::Type)>) {
+    if let Some(v) = flags.and_then(|(bits, ty)| glib::Value::from(bits).transform_with_type(ty).ok()) {
+        pb.set_property_from_value("flags", &v);
     }
 }

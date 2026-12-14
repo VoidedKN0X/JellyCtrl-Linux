@@ -463,9 +463,9 @@ pub(crate) fn session_card(win: &Window, client: &Client, s: &SessionInfo, show_
     top.append(&icon);
     let names = gtk::Box::new(gtk::Orientation::Vertical, 2);
     names.set_hexpand(true);
-    names.append(&gtk::Label::builder().label(s.device_name.clone().unwrap_or_else(|| t("Device").into())).xalign(0.0).wrap(true).css_classes(["heading"]).build());
+    names.append(&gtk::Label::builder().label(s.device_name.clone().unwrap_or_else(|| t("Device").into())).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["heading"]).build());
     let meta: Vec<String> = [s.client.clone(), s.application_version.clone(), if show_user { s.user_name.clone() } else { None }, s.remote_end_point.clone()].into_iter().flatten().filter(|x| !x.is_empty()).collect();
-    names.append(&gtk::Label::builder().label(meta.join("  ·  ")).xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).build());
+    names.append(&gtk::Label::builder().label(meta.join("  ·  ")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["caption", "dim-label"]).build());
     top.append(&names);
     if s.supports_remote_control {
         let (w, c, id, dev, ch) = (win.clone(), client.clone(), s.id.clone(), s.device_name.clone(), on_changed.clone());
