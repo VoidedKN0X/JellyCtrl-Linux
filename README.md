@@ -26,9 +26,10 @@ keyring (gnome-keyring), so it needs to be running, as it is on Phosh.
 
 Everything JellyCtrl for Android does, on a Linux phone:
 
-**Plays almost anything directly**: one GStreamer engine (with the phone's hardware decoder) plays
-the original file whenever it can; when it can't, your server converts it, at the quality you
-choose, with a separate limit for mobile data.
+**Plays almost anything directly**: one GStreamer engine plays the original file whenever it can;
+when it can't, your server converts it, at the quality you choose, with a separate limit for mobile
+data. Playback never hangs on an endless spinner: when a video stops moving on, the server converts
+it, and if that doesn't help either you get the reason and "Try again".
 
 **Home** with the Continue card, the featured carousel of new films and shows, Continue watching,
 Next up, upcoming episodes, On TV now, Keep listening and "New in …" for every library; you choose
@@ -92,7 +93,8 @@ a tablet layout, and English, Dutch, French and German (following the phone's la
 Not possible on Phosh: hiding the app in screenshots and in the app switcher (no such feature
 exists for apps there), picture-in-picture, the brightness swipe gesture (apps can't set the
 screen brightness), choosing between Android's Media3 and mpv players (there's one GStreamer
-player here, with the server converting what it can't play) and its hardware-decoding switch, and
+player here, with the server converting what it can't play) and its hardware-decoding switch (video
+is decoded in software: the phone's V4L2 hardware decoders hang on every seek and resume point), and
 audio passthrough (the phone has no HDMI or S/PDIF output; the setting is kept for backups).
 Download progress shows as a notification text that updates, as Phosh has no progress
 notifications. "Forgot PIN?" asks for your fingerprint first when one is enrolled, as Phosh
@@ -114,7 +116,9 @@ For checking screens on a device: `JELLYCTRL_TAB=search`, `JELLYCTRL_PAGE=you` (
 `JELLYCTRL_THEME=light`, `JELLYCTRL_SEARCH=<text>` and
 `JELLYCTRL_SIGNIN='<address>|<user>|<password>'` (signs in when there's no account yet).
 `JELLYCTRL_TEST=1` runs a separate test instance (its own app ID and keyring items; point
-`XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` at a temporary folder too).
+`XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` at a temporary folder too); there,
+`JELLYCTRL_TEST_SEEKS=8:600000,20:30000` seeks the player (after 8 s to 600000 ms, …).
+`JELLYCTRL_HW_DECODE=1` lets GStreamer use the V4L2 hardware video decoders again.
 
 ## License
 

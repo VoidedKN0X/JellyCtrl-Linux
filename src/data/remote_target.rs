@@ -153,7 +153,7 @@ fn general(name: &str, args: Option<&Value>) {
     let (vol, set_vol, muted, set_muted): (i32, Box<dyn Fn(i32)>, bool, Box<dyn Fn(bool)>) = match &video {
         Some(v) => {
             let (a, b) = (v.clone(), v.clone());
-            (v.engine.volume(), Box::new(move |x| a.engine.set_volume(x)), v.engine.muted(), Box::new(move |m| b.engine.set_muted(m)))
+            (v.engine().volume(), Box::new(move |x| a.engine().set_volume(x)), v.engine().muted(), Box::new(move |m| b.engine().set_muted(m)))
         }
         None => (crate::music::volume(), Box::new(crate::music::set_volume), crate::music::muted(), Box::new(crate::music::set_muted)),
     };

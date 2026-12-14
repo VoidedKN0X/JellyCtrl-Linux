@@ -12,6 +12,8 @@
 "Not now": "Niet nu",
 "Now playing": "Nu aan het afspelen",
 "Only do this if trying again doesn't help. The list that can't be opened is kept aside on this phone, not deleted, but JellyCtrl won't show it. The downloaded files stay on the phone too, without being listed: download a title again to get it back in the list.": "Doe dit alleen als opnieuw proberen niet helpt. De lijst die niet kan worden geopend, wordt op deze telefoon opzijgezet en niet verwijderd, maar JellyCtrl toont ze niet meer. De gedownloade bestanden blijven ook op de telefoon staan, zonder in de lijst te staan: download een titel opnieuw om hem terug in de lijst te krijgen.",
+"Playback got stuck - transcoding": "Afspelen bleef hangen - de server zet om",
+"Playback got stuck. Check the connection and try again.": "Afspelen bleef hangen. Controleer de verbinding en probeer opnieuw.",
 "Running {a0}%": "Bezig {a0}%",
 "The progress of downloads stays hidden. Switch this on to allow it.": "De voortgang van downloads blijft verborgen. Zet dit aan om ze te tonen.",
 "Up and down for volume, sideways to seek, double-tap a side to skip": "Omhoog en omlaag voor het volume, opzij om te spoelen, dubbeltik op een kant om te springen",

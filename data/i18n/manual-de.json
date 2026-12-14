@@ -12,6 +12,8 @@
 "Not now": "Nicht jetzt",
 "Now playing": "Läuft gerade",
 "Only do this if trying again doesn't help. The list that can't be opened is kept aside on this phone, not deleted, but JellyCtrl won't show it. The downloaded files stay on the phone too, without being listed: download a title again to get it back in the list.": "Mach das nur, wenn erneutes Versuchen nicht hilft. Die Liste, die sich nicht öffnen lässt, wird auf diesem Handy beiseitegelegt, nicht gelöscht, aber JellyCtrl zeigt sie nicht an. Auch die heruntergeladenen Dateien bleiben auf dem Handy, ohne aufgelistet zu werden: Lade einen Titel erneut herunter, um ihn wieder in der Liste zu haben.",
+"Playback got stuck - transcoding": "Wiedergabe hängt - wird transkodiert",
+"Playback got stuck. Check the connection and try again.": "Die Wiedergabe hängt. Prüfe die Verbindung und versuche es erneut.",
 "Running {a0}%": "Läuft {a0} %",
 "The progress of downloads stays hidden. Switch this on to allow it.": "Der Fortschritt von Downloads bleibt verborgen. Schalte das ein, um ihn zu zeigen.",
 "Up and down for volume, sideways to seek, double-tap a side to skip": "Hoch und runter für die Lautstärke, seitwärts zum Spulen, doppelt auf eine Seite tippen zum Springen",

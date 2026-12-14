@@ -419,6 +419,8 @@
 "Play, pause and seeking apply to everyone in the group. Speed stays normal.": "Afspelen, pauzeren en spoelen gelden voor iedereen in de groep. De snelheid blijft normaal.",
 "Playback and transcoding": "Afspelen en omzetten",
 "Playback error: {a0}": "Afspeelfout: {a0}",
+"Playback got stuck - transcoding": "Afspelen bleef hangen - de server zet om",
+"Playback got stuck. Check the connection and try again.": "Afspelen bleef hangen. Controleer de verbinding en probeer opnieuw.",
 "Playback options": "Afspeelopties",
 "Player": "Speler",
 "Playing": "Speelt af",

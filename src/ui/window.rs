@@ -165,6 +165,10 @@ impl Window {
                 let w = self.clone();
                 crate::rt::spawn_local(async move {
                     let (url, user, pass) = (parts[0].clone(), parts[1].clone(), parts[2].clone());
+                    // A test instance may use a plain-HTTP test server on this device (127.0.0.1).
+                    if crate::test_mode() && url.starts_with("http://127.0.0.1:") {
+                        crate::api::approve_cleartext(&url);
+                    }
                     let device = crate::data::accounts::device_id_for(&url, &user);
                     let c = crate::data::accounts::anonymous_client(&url, Some(&device));
                     let r = crate::rt::run(async move {

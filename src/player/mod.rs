@@ -70,7 +70,7 @@ fn wall_ms() -> i64 {
 
 pub struct Player {
     pub win: Window,
-    pub engine: Rc<Engine>,
+    engine: RefCell<Rc<Engine>>,
     pub item: RefCell<Option<Item>>,
     pub playback: RefCell<Option<Resolved>>,
     pub loading: Cell<bool>,
@@ -107,7 +107,19 @@ pub struct Player {
     listeners: RefCell<Vec<Rc<dyn Fn()>>>,
     closed: Cell<bool>,
     inhibit: Cell<u32>,
+    // The watchdog: when playback last moved on, the position then and the fullest the buffer got there.
+    progress_at: Cell<i64>,
+    progress_sig: Cell<(i64, i32)>,
+    /// Where to pick up after the engine got stuck (the new engine knows no position).
+    stall_pos: Cell<Option<i64>>,
 }
+
+/// No progress for this long while it should play: the stream or the pipeline is stuck. The
+/// server may need longer to start converting (and catch up after a seek).
+const STALL_MS: i64 = 20_000;
+const STALL_TRANSCODE_MS: i64 = 45_000;
+/// A state change or seek this long on the engine's thread doesn't come back.
+const STUCK_MS: i64 = 12_000;
 
 thread_local! {
     static ACTIVE: RefCell<Option<Rc<Player>>> = const { RefCell::new(None) };
@@ -170,7 +182,7 @@ fn open(win: &Window, args: Args) {
     }
     let p = Rc::new(Player {
         win: win.clone(),
-        engine,
+        engine: RefCell::new(engine),
         item: RefCell::new(None),
         playback: RefCell::new(None),
         loading: Cell::new(true),
@@ -206,22 +218,29 @@ fn open(win: &Window, args: Args) {
         listeners: RefCell::new(vec![]),
         closed: Cell::new(false),
         inhibit: Cell::new(0),
+        progress_at: Cell::new(now_ms()),
+        progress_sig: Cell::new((0, 0)),
+        stall_pos: Cell::new(None),
     });
     // For checking on a device: JELLYCTRL_MAX_BITRATE=1000000 makes the server convert.
     if let Some(b) = std::env::var("JELLYCTRL_MAX_BITRATE").ok().and_then(|v| v.parse::<i64>().ok()) {
         p.max_bitrate_override.set(Some(b));
     }
-    ACTIVE.with(|a| a.replace(Some(p.clone())));
-    {
-        let w = Rc::downgrade(&p);
-        p.engine.set_on_change(move || {
-            if let Some(p) = w.upgrade() {
-                p.on_engine_change();
-            }
-        });
+    // For checking on a device (test instance only): JELLYCTRL_TEST_SEEKS="8:600000,20:30000" seeks
+    // to 600000 ms after 8 s, then to 30000 ms after 20 s.
+    if crate::test_mode() {
+        for (secs, ms) in std::env::var("JELLYCTRL_TEST_SEEKS").unwrap_or_default().split(',').filter_map(|s| s.split_once(':')).filter_map(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<i64>().ok()?))) {
+            let w = Rc::downgrade(&p);
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
+                if let Some(p) = w.upgrade().filter(|p| !p.closed.get()) {
+                    tracing::info!("test: seek to {ms} ms");
+                    p.seek_to(ms);
+                }
+            });
+        }
     }
-    let st = prefs::load();
-    p.engine.set_subtitle_style(st.subtitle_size_percent as f64 / 100.0, st.subtitle_rgb());
+    ACTIVE.with(|a| a.replace(Some(p.clone())));
+    p.wire_engine();
     screen::show(&p);
     p.keep_awake(true);
     // The tick: position-driven things (segments, up next, sleep timer, reports, SyncPlay).
@@ -229,6 +248,7 @@ fn open(win: &Window, args: Args) {
         let w = Rc::downgrade(&p);
         gtk::glib::timeout_add_local(std::time::Duration::from_millis(500), move || match w.upgrade() {
             Some(p) if !p.closed.get() => {
+                p.watchdog();
                 p.tick();
                 gtk::glib::ControlFlow::Continue
             }
@@ -253,7 +273,81 @@ impl Player {
     }
 
     pub fn state(&self) -> EngineState {
-        self.engine.state()
+        self.engine().state()
+    }
+
+    /// The engine playing now (a new one replaces it when it got stuck).
+    pub fn engine(&self) -> Rc<Engine> {
+        self.engine.borrow().clone()
+    }
+
+    fn wire_engine(self: &Rc<Self>) {
+        let w = Rc::downgrade(self);
+        let e = self.engine();
+        e.set_on_change(move || {
+            if let Some(p) = w.upgrade() {
+                p.on_engine_change();
+            }
+        });
+        let st = prefs::load();
+        e.set_subtitle_style(st.subtitle_size_percent as f64 / 100.0, st.subtitle_rgb());
+    }
+
+    /// Leaves the current engine behind (its thread may never come back from a stuck decoder; it
+    /// stops on its own if it does) and starts over with a new one: same volume, nothing loaded.
+    fn replace_engine(self: &Rc<Self>) {
+        let old = self.engine();
+        let new = match Engine::new() {
+            Ok(e) => e,
+            Err(e) => {
+                tracing::warn!("player: no new engine: {e}");
+                return;
+            }
+        };
+        new.set_volume(old.volume());
+        new.set_muted(old.muted());
+        old.release();
+        self.engine.replace(new);
+        self.wire_engine();
+        self.progress_at.set(now_ms());
+        self.changed();
+    }
+
+    /// Never an endless spinner: when playback should move on but hasn't for a while (or the
+    /// engine's thread hangs in a seek or state change), let the server convert it, and if that
+    /// doesn't help either, say so with a "Try again".
+    fn watchdog(self: &Rc<Self>) {
+        let now = now_ms();
+        let e = self.engine();
+        let active = self.playback.borrow().is_some() && !self.loading.get() && self.error.borrow().is_none();
+        let stuck = e.stuck_ms();
+        let st = e.state();
+        // In a SyncPlay group the group decides when to wait (it has its own stall handling).
+        let waiting = active && st.play_when_ready && !st.ended && st.error.is_none() && !self.sync_active.get();
+        // Progress: the position moves, or the buffer fills beyond the fullest it was at this
+        // position (a source that keeps reconnecting without getting data doesn't count).
+        let (pos, best) = self.progress_sig.get();
+        if !waiting || st.position_ms != pos || st.buffer_percent > best {
+            self.progress_sig.set((st.position_ms, if st.position_ms != pos { st.buffer_percent } else { st.buffer_percent.max(best) }));
+            self.progress_at.set(now);
+        }
+        let limit = if self.playback.borrow().as_ref().is_some_and(|p| p.is_transcoding()) { STALL_TRANSCODE_MS } else { STALL_MS };
+        let stalled = active && (stuck > STUCK_MS || (waiting && now - self.progress_at.get() > limit));
+        if !stalled {
+            return;
+        }
+        tracing::warn!("player: playback stuck at {} ms (engine busy for {stuck} ms, no progress for {} ms)", st.position_ms, now - self.progress_at.get());
+        let Some(pb) = self.playback.borrow().clone() else { return };
+        self.stall_pos.set(Some(st.position_ms));
+        self.replace_engine();
+        if !(self.tried_fallback.get() || pb.offline || pb.is_transcoding()) {
+            self.tried_fallback.set(true);
+            self.set_notice(t("Playback got stuck - transcoding"));
+            self.reload(pb.audio_index, Some(pb.subtitle_index.unwrap_or(-1)), true);
+        } else {
+            self.error.replace(Some(t("Playback got stuck. Check the connection and try again.").into()));
+            self.changed();
+        }
     }
 
     fn client(&self) -> Option<Client> {
@@ -425,7 +519,7 @@ impl Player {
 
     fn sync_send(&self, buffering: bool) {
         let Some(id) = self.sync_item.borrow().clone() else { return };
-        let st = self.engine.state();
+        let st = self.engine().state();
         let ticks = ms_to_ticks(st.position_ms);
         let playing = st.play_when_ready;
         rt::spawn_local(async move {
@@ -478,7 +572,7 @@ impl Player {
         let target = cmd.position_ticks.map(ticks_to_ms);
         let generation = self.sync_timed.get() + 1;
         self.sync_timed.set(generation);
-        let e = self.engine.clone();
+        let e = self.engine().clone();
         let w = Rc::downgrade(self);
         let later = move |wait: i64, f: Box<dyn FnOnce()>| {
             let w = w.clone();
@@ -581,6 +675,10 @@ impl Player {
         let Some(id) = self.queue.borrow().get(index).cloned() else { return };
         self.queue_index.set(index);
         self.report_stop();
+        self.stall_pos.set(None);
+        if self.engine().stuck_ms() > STUCK_MS {
+            self.replace_engine();
+        }
         let generation = self.load_gen.get() + 1;
         self.load_gen.set(generation);
         self.loading.set(true);
@@ -675,7 +773,7 @@ impl Player {
         self.playback.replace(Some(resolved.clone()));
         self.reported_start.set(false);
         let subs: Vec<ExternalSub> = resolved.external_subs.iter().map(|s| ExternalSub { url: if resolved.offline { s.url.clone() } else { self.engine_url(&s.url) }, ..s.clone() }).collect();
-        self.engine.load(LoadRequest {
+        self.engine().load(LoadRequest {
             url: if resolved.offline { resolved.url.clone() } else { self.engine_url(&resolved.url) },
             start_ms,
             external_subs: subs,
@@ -684,7 +782,7 @@ impl Player {
             paused,
         });
         self.apply_subtitle_style();
-        self.engine.set_subtitle_delay(self.subtitle_delay_ms.get());
+        self.engine().set_subtitle_delay(self.subtitle_delay_ms.get());
         self.loading.set(false);
         self.changed();
     }
@@ -743,19 +841,19 @@ impl Player {
     // ---------------------------------------------------------------- controls
 
     pub fn toggle_play(self: &Rc<Self>) {
-        let st = self.engine.state();
+        let st = self.engine().state();
         if self.sync_active.get() {
             let playing = st.play_when_ready;
             self.sync_request(move || async move { if playing { syncplay::request_pause().await } else { syncplay::request_unpause().await } });
             return;
         }
         if st.ended {
-            self.engine.seek_to(0);
-            self.engine.play();
+            self.engine().seek_to(0);
+            self.engine().play();
         } else if st.play_when_ready {
-            self.engine.pause();
+            self.engine().pause();
         } else {
-            self.engine.play();
+            self.engine().play();
         }
     }
 
@@ -766,20 +864,20 @@ impl Player {
             self.sync_request(move || async move { syncplay::request_seek(ticks).await });
             return;
         }
-        self.engine.seek_to(ms);
+        self.engine().seek_to(ms);
         self.send_progress();
     }
 
     /// Play or pause as asked (another device); nothing happens when it already is.
     pub fn set_playing(self: &Rc<Self>, playing: bool) {
-        let st = self.engine.state();
+        let st = self.engine().state();
         if st.play_when_ready != playing || (playing && st.ended) {
             self.toggle_play();
         }
     }
 
     pub fn seek_by(self: &Rc<Self>, delta_ms: i64) {
-        let st = self.engine.state();
+        let st = self.engine().state();
         let mut target = (st.position_ms + delta_ms).max(0);
         if st.duration_ms > 0 {
             target = target.min(st.duration_ms - 1000).max(0);
@@ -791,7 +889,7 @@ impl Player {
         if self.sync_active.get() {
             return;
         }
-        self.engine.set_speed(speed);
+        self.engine().set_speed(speed);
     }
 
     /// More videos for the queue (another device asked): next or at the end.
@@ -837,7 +935,7 @@ impl Player {
     }
 
     pub fn next_chapter(self: &Rc<Self>) {
-        let pos = self.engine.state().position_ms;
+        let pos = self.engine().state().position_ms;
         let starts: Vec<i64> = self.chapters().iter().map(|c| ticks_to_ms(c.start_position_ticks)).collect();
         if let Some(i) = chapter_after(&starts, pos) {
             self.seek_to_chapter(i);
@@ -845,7 +943,7 @@ impl Player {
     }
 
     pub fn previous_chapter(self: &Rc<Self>) {
-        let pos = self.engine.state().position_ms;
+        let pos = self.engine().state().position_ms;
         let starts: Vec<i64> = self.chapters().iter().map(|c| ticks_to_ms(c.start_position_ticks)).collect();
         if let Some(i) = chapter_before(&starts, pos) {
             self.seek_to_chapter(i);
@@ -870,7 +968,7 @@ impl Player {
         self.sleep_at.set(None);
         self.sleep_at_end.set(false);
         self.stop_following();
-        self.engine.pause();
+        self.engine().pause();
         self.sleep_paused.set(true);
         self.keep_awake(false);
         self.set_notice(t("Sleep timer: paused"));
@@ -879,19 +977,19 @@ impl Player {
     // ---------- subtitles and tracks
 
     pub fn set_subtitle_delay(&self, ms: i64) {
-        if !self.engine.supports_subtitle_delay() {
+        if !self.engine().supports_subtitle_delay() {
             return;
         }
         let v = ms.clamp(-MAX_SUBTITLE_DELAY_MS, MAX_SUBTITLE_DELAY_MS);
         self.subtitle_delay_ms.set(v);
-        self.engine.set_subtitle_delay(v);
+        self.engine().set_subtitle_delay(v);
         self.changed();
     }
 
     /// Applies the subtitle size and colour from the settings.
     pub fn apply_subtitle_style(&self) {
         let st = prefs::load();
-        self.engine.set_subtitle_style(st.subtitle_size_percent as f64 / 100.0, st.subtitle_rgb());
+        self.engine().set_subtitle_style(st.subtitle_size_percent as f64 / 100.0, st.subtitle_rgb());
     }
 
     /// `auto`: skipped by the "skip automatically" setting, not by a tap.
@@ -899,7 +997,7 @@ impl Player {
         let Some(seg) = self.active_segment.take() else { return };
         self.skipped.borrow_mut().insert(seg_key(&seg));
         let end = ticks_to_ms(seg.end_ticks);
-        let dur = self.engine.state().duration_ms;
+        let dur = self.engine().state().duration_ms;
         if seg.kind == "Outro" && self.next_item.borrow().is_some() && (dur == 0 || end >= dur - 5_000) {
             if auto && self.sleep_at_end.get() {
                 self.sleep_now()
@@ -959,7 +1057,7 @@ impl Player {
         if !pb.is_transcoding() {
             let ord = pb.audio_streams().iter().filter(|s| !s.is_external).position(|s| s.index == index);
             if let Some(o) = ord {
-                self.engine.select_audio(o as i32);
+                self.engine().select_audio(o as i32);
                 if let Some(p) = self.playback.borrow_mut().as_mut() {
                     p.audio_index = Some(index);
                     p.audio_ordinal = Some(o as i32);
@@ -976,7 +1074,7 @@ impl Player {
     pub fn select_subtitle(self: &Rc<Self>, index: i32) {
         let Some(pb) = self.playback.borrow().clone() else { return };
         let set = |me: &Rc<Self>, idx: Option<i32>, sel: SubSelection| {
-            me.engine.select_subtitle(sel);
+            me.engine().select_subtitle(sel);
             if let Some(p) = me.playback.borrow_mut().as_mut() {
                 p.subtitle_index = idx;
                 p.subtitle = sel;
@@ -1054,7 +1152,7 @@ impl Player {
                 p.subtitle_index = Some(target.index);
                 p.subtitle = SubSelection::External(target.index);
             }
-            me.engine.add_external_subtitle(sub);
+            me.engine().add_external_subtitle(sub);
             me.set_notice(f("Subtitles downloaded: {a0}", &[("a0", &label)]));
             me.send_progress();
         });
@@ -1082,12 +1180,16 @@ impl Player {
             return;
         }
         self.tried_fallback.set(false);
+        if self.engine().stuck_ms() > 0 {
+            self.stall_pos.set(Some(self.engine().state().position_ms));
+            self.replace_engine();
+        }
         self.reload(pb.as_ref().and_then(|p| p.audio_index), pb.as_ref().and_then(|p| p.subtitle_index), false);
     }
 
     /// Resolves the current item again at the current position (track, quality or conversion change).
     fn reload(self: &Rc<Self>, audio: Option<i32>, subtitle: Option<i32>, force_transcode: bool) {
-        let pos = self.engine.state().position_ms;
+        let pos = self.stall_pos.take().unwrap_or_else(|| self.engine().state().position_ms);
         let Some(id) = self.queue.borrow().get(self.queue_index.get()).cloned() else { return };
         let source_id = self.playback.borrow().as_ref().filter(|p| !p.offline).and_then(|p| p.source.id.clone());
         self.report_stop();
@@ -1121,7 +1223,7 @@ impl Player {
     // ---------------------------------------------------------------- engine events, tick
 
     fn on_engine_change(self: &Rc<Self>) {
-        let st = self.engine.state();
+        let st = self.engine().state();
         if st.play_when_ready && !st.ended && self.sleep_paused.get() {
             self.sleep_paused.set(false);
             self.keep_awake(true);
@@ -1186,7 +1288,7 @@ impl Player {
         if self.playback.borrow().is_none() || self.loading.get() {
             return;
         }
-        let st = self.engine.state();
+        let st = self.engine().state();
         if let Some(at) = self.sleep_at.get() {
             if now_ms() >= at {
                 self.sleep_now();
@@ -1248,7 +1350,7 @@ impl Player {
     fn current_report(&self) -> Option<ProgressReport> {
         let pb = self.playback.borrow().clone()?;
         let it = self.item.borrow().clone()?;
-        let st = self.engine.state();
+        let st = self.engine().state();
         Some(ProgressReport {
             item_id: it.id,
             media_source_id: pb.source.id.clone(),
@@ -1260,8 +1362,8 @@ impl Player {
             subtitle_stream_index: Some(pb.subtitle_index.unwrap_or(-1)),
             live_stream_id: pb.source.live_stream_id.clone(),
             playback_rate: st.speed,
-            is_muted: self.engine.muted(),
-            volume_level: Some(self.engine.volume()),
+            is_muted: self.engine().muted(),
+            volume_level: Some(self.engine().volume()),
         })
     }
 
@@ -1341,7 +1443,7 @@ impl Player {
             rt::spawn_local(async { syncplay::set_ignore_wait(true).await });
         }
         self.report_stop();
-        self.engine.release();
+        self.engine().release();
         self.keep_awake(false);
         ACTIVE.with(|a| {
             let mut a = a.borrow_mut();

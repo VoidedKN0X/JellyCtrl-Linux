@@ -99,7 +99,7 @@ pub fn show(p: &Rc<Player>) {
             if let Some(p) = pw.upgrade() {
                 let top = p.win.nav().visible_page();
                 if top.as_ref() != Some(pg) && p.win.nav().navigation_stack().iter::<adw::NavigationPage>().flatten().any(|x| &x == pg) {
-                    p.engine.pause();
+                    p.engine().pause();
                     p.left_screen();
                     p.win.widget().unfullscreen();
                 }
@@ -192,7 +192,7 @@ fn set_controls(ui: &Ui, on: bool) {
 
 fn build(p: &Rc<Player>) -> Ui {
     let root = gtk::Overlay::builder().css_classes(["player-root"]).focusable(true).hexpand(true).vexpand(true).build();
-    let picture = gtk::Picture::builder().paintable(&p.engine.paintable()).content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).build();
+    let picture = gtk::Picture::builder().paintable(&p.engine().paintable()).content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).build();
     root.set_child(Some(&picture));
 
     // Controls: a dimmed layer with the top bar, centre buttons and the seek area.
@@ -314,7 +314,8 @@ fn build(p: &Rc<Player>) -> Ui {
     inner.append(&gtk::Label::builder().label(t("This won't play right now")).css_classes(["title-2"]).wrap(true).build());
     let error_text = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["player-muted"]).max_width_chars(44).build();
     inner.append(&error_text);
-    let eb = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).build();
+    // Stacked: side by side the two buttons are wider than a phone held upright.
+    let eb = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).halign(gtk::Align::Center).build();
     let retry = widgets::cta(t("Try again"), None, |_| {});
     let convert = gtk::Button::builder().css_classes(["secondary-button"]).build();
     convert.set_child(Some(&adw::ButtonContent::builder().label(t("Converted by the server")).icon_name("view-refresh-symbolic").build()));
@@ -495,7 +496,7 @@ fn wire(p: &Rc<Player>, ui: &Ui, back: gtk::Button, options: gtk::Button, rew: g
             mode.set(0);
             if let Some(p) = pw.upgrade() {
                 start_pos.set(p.state().position_ms);
-                start_vol.set(p.engine.volume());
+                start_vol.set(p.engine().volume());
             }
         });
     }
@@ -530,9 +531,9 @@ fn wire(p: &Rc<Player>, ui: &Ui, back: gtk::Button, options: gtk::Button, rew: g
                 show_hint(&hint, &f(if d >= 0 { "+{a0}s  to {a1}" } else { "−{a0}s  to {a1}" }, &[("a0", &d.abs()), ("a1", &fmt::clock(to))]));
             } else {
                 let v = (start_vol.get() as f64 - dy / h * 150.0).clamp(0.0, 100.0) as i32;
-                p.engine.set_volume(v);
-                if v > 0 && p.engine.muted() {
-                    p.engine.set_muted(false);
+                p.engine().set_volume(v);
+                if v > 0 && p.engine().muted() {
+                    p.engine().set_muted(false);
                 }
                 show_hint(&hint, &f("Volume {a0}%", &[("a0", &v)]));
             }
@@ -720,6 +721,11 @@ fn refresh_position(ui: &Ui, p: &Player) {
 }
 
 fn refresh(ui: &Rc<Ui>, p: &Rc<Player>) {
+    // A new engine (the old one got stuck) draws into a new paintable.
+    let paintable = p.engine().paintable();
+    if ui.picture.paintable().as_ref() != Some(&paintable) {
+        ui.picture.set_paintable(Some(&paintable));
+    }
     register(ui);
     let item = p.item.borrow().clone();
     if let Some(it) = &item {
@@ -985,7 +991,7 @@ fn subtitle_look(p: &Rc<Player>, body: &gtk::Box) {
         }
     }));
     body.append(&header(t("Subtitle timing")));
-    if p.engine.supports_subtitle_delay() {
+    if p.engine().supports_subtitle_delay() {
         let label = gtk::Label::builder().xalign(0.0).css_classes(["mono"]).margin_start(12).margin_bottom(8).build();
         let text = |d: i64| -> String {
             let secs = |ms: i64| format!("{:.1}", ms as f64 / 1000.0);

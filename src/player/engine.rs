@@ -3,9 +3,16 @@
 //! drawing into a gtk4paintablesink. gst-libav, the V4L2 stateless decoders and the parsers on the
 //! phone play nearly every format, like mpv on Android; text subtitles are drawn by textoverlay
 //! (size and colour from the settings), ASS by assrender, PGS/DVD as pictures.
+//!
+//! Video is decoded in software (gst-libav, dav1d, libvpx): the phone's V4L2 stateful decoders
+//! (Qualcomm iris: v4l2h264dec, v4l2h265dec, v4l2vp9dec) never come back from a flushing seek
+//! there, so every resume point and every seek left the picture standing still with the spinner
+//! for good. JELLYCTRL_HW_DECODE=1 lets playbin pick them again (for testing).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use gst::prelude::*;
 use gtk::gdk;
@@ -22,6 +29,8 @@ pub struct EngineState {
     pub ended: bool,
     pub error: Option<String>,
     pub speed: f64,
+    /// How full the network buffer is (0..=100).
+    pub buffer_percent: i32,
 }
 
 /// What to load.
@@ -80,10 +89,36 @@ pub struct Engine {
     jobs: RefCell<Option<std::sync::mpsc::Sender<Job>>>,
     starts: async_channel::Sender<Start>,
     load_gen: Cell<u64>,
+    /// When the job the engine's thread is busy with started (monotonic ms; 0 = idle).
+    job_since: Arc<AtomicI64>,
+}
+
+fn mono_ms() -> i64 {
+    glib::monotonic_time() / 1000
+}
+
+/// Keeps playbin away from the V4L2 stateful video decoders (see the top of this file).
+fn prefer_software_decoders() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if std::env::var_os("JELLYCTRL_HW_DECODE").is_some() {
+            return;
+        }
+        let reg = gst::Registry::get();
+        for f in reg.features_by_plugin("video4linux2") {
+            if let Ok(ef) = f.downcast::<gst::ElementFactory>() {
+                if ef.klass().contains("Decoder") && ef.klass().contains("Video") {
+                    tracing::debug!("engine: not using {}", ef.name());
+                    ef.set_rank(gst::Rank::NONE);
+                }
+            }
+        }
+    });
 }
 
 impl Engine {
     pub fn new() -> anyhow::Result<Rc<Engine>> {
+        prefer_software_decoders();
         let playbin = gst::ElementFactory::make("playbin").build()?;
         let sink = gst::ElementFactory::make("gtk4paintablesink").build().map_err(|_| anyhow::anyhow!("gtk4paintablesink"))?;
         let paintable: gdk::Paintable = sink.property("paintable");
@@ -100,9 +135,13 @@ impl Engine {
         playbin.set_property("video-sink", &video_sink);
         let (jtx, jrx) = std::sync::mpsc::channel::<Job>();
         let pb = playbin.clone();
+        let job_since = Arc::new(AtomicI64::new(0));
+        let busy = job_since.clone();
         std::thread::Builder::new().name("jellyctrl-player".into()).spawn(move || {
             while let Ok(job) = jrx.recv() {
+                busy.store(mono_ms(), Ordering::SeqCst);
                 job(&pb);
+                busy.store(0, Ordering::SeqCst);
             }
             // Closed: stop for good (off the main loop too).
             let _ = pb.set_state(gst::State::Null);
@@ -130,6 +169,7 @@ impl Engine {
             jobs: RefCell::new(Some(jtx)),
             starts: stx,
             load_gen: Cell::new(0),
+            job_since,
         });
         let weak = Rc::downgrade(&e);
         glib::MainContext::default().spawn_local(async move {
@@ -199,6 +239,15 @@ impl Engine {
         }
     }
 
+    /// How long the engine's thread has been stuck in one job (a state change or seek that
+    /// doesn't come back), in ms; 0 when it isn't busy.
+    pub fn stuck_ms(&self) -> i64 {
+        match self.job_since.load(Ordering::SeqCst) {
+            0 => 0,
+            t => (mono_ms() - t).max(0),
+        }
+    }
+
     pub fn paintable(&self) -> gdk::Paintable {
         self.paintable.clone()
     }
@@ -225,6 +274,7 @@ impl Engine {
         if let Some(p) = self.pending_seek.get().or(self.seeking_to.get()) {
             s.position_ms = p;
         }
+        s.buffer_percent = self.buffering_pct.get();
         s
     }
 
@@ -325,8 +375,9 @@ impl Engine {
                 }
                 if let Some(ms) = self.pending_seek.take() {
                     self.seeking_to.set(Some(ms));
+                    // ACCURATE like every other seek: the resume point, not the keyframe before it.
                     self.run(move |pb| {
-                        let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_mseconds(ms.max(0) as u64));
+                        let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, gst::ClockTime::from_mseconds(ms.max(0) as u64));
                     });
                     return;
                 }
@@ -363,7 +414,9 @@ impl Engine {
         if s.error.is_some() {
             return;
         }
-        let want = if s.play_when_ready && (self.buffering_pct.get() >= 100 || self.is_live.get()) && !s.ended { gst::State::Playing } else { gst::State::Paused };
+        // Not before the start position is reached: playing from 0 first would show (and hand GTK)
+        // pictures from the wrong place.
+        let want = if s.play_when_ready && self.pending_seek.get().is_none() && (self.buffering_pct.get() >= 100 || self.is_live.get()) && !s.ended { gst::State::Playing } else { gst::State::Paused };
         let (_, cur, pending) = self.playbin.state(gst::ClockTime::ZERO);
         if cur != want && pending != want {
             self.run(move |pb| {

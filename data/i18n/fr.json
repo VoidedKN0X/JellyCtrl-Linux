@@ -419,6 +419,8 @@
 "Play, pause and seeking apply to everyone in the group. Speed stays normal.": "La lecture, la pause et l'avance rapide s'appliquent à tout le groupe. La vitesse reste normale.",
 "Playback and transcoding": "Lecture et transcodage",
 "Playback error: {a0}": "Erreur de lecture : {a0}",
+"Playback got stuck - transcoding": "La lecture est bloquée - transcodage",
+"Playback got stuck. Check the connection and try again.": "La lecture est bloquée. Vérifiez la connexion et réessayez.",
 "Playback options": "Options de lecture",
 "Player": "Lecteur",
 "Playing": "Lecture",
