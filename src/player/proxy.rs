@@ -25,6 +25,12 @@ struct Relay {
 static RELAY: OnceLock<Option<Relay>> = OnceLock::new();
 static CLIENT: Mutex<Option<Client>> = Mutex::new(None);
 
+/// No data from the server for this long while GStreamer wants more: the connection is dead.
+const UPSTREAM_STALL: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// Bytes the relay handed to GStreamer so far (for the diagnostics log's network speed).
+pub static BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn relay() -> Option<&'static Relay> {
     RELAY
         .get_or_init(|| {
@@ -133,9 +139,20 @@ async fn serve(mut sock: TcpStream, secret: &str) -> anyhow::Result<()> {
         return Ok(());
     }
     let mut body = resp.bytes_stream();
-    while let Some(chunk) = body.next().await {
-        let chunk = chunk?;
+    loop {
+        // The server stopped sending in the middle (a dead connection after Wi-Fi roamed, a NAT
+        // or proxy that dropped it): hang up, so GStreamer connects again from where it got to
+        // (Range) instead of waiting for a minute while its buffer runs dry.
+        let chunk = match tokio::time::timeout(UPSTREAM_STALL, body.next()).await {
+            Ok(Some(c)) => c?,
+            Ok(None) => break,
+            Err(_) => {
+                super::diag::log("relay", &format!("upstream stalled for {} s, reconnecting", UPSTREAM_STALL.as_secs()));
+                return Ok(());
+            }
+        };
         sock.write_all(&chunk).await?;
+        BYTES.fetch_add(chunk.len() as u64, std::sync::atomic::Ordering::Relaxed);
     }
     sock.flush().await?;
     Ok(())

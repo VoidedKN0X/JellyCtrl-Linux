@@ -4,6 +4,7 @@
 //! chapters, the sleep timer, track and subtitle choices, progress reports, downloads played
 //! offline and SyncPlay. The screen is in screen.rs, the GStreamer engine in engine.rs.
 
+pub mod diag;
 pub mod engine;
 pub mod net;
 pub mod profiles;
@@ -112,6 +113,22 @@ pub struct Player {
     progress_sig: Cell<(i64, i32)>,
     /// Where to pick up after the engine got stuck (the new engine knows no position).
     stall_pos: Cell<Option<i64>>,
+    /// The diagnostics log's last sample: (monotonic ms, CPU ms, relay bytes).
+    diag_sample: Cell<(i64, i64, u64)>,
+    /// What the watchdog did for this video so far (0: nothing; 1: started it again).
+    recoveries: Cell<u32>,
+    kicked_at: Cell<i64>,
+    /// Decode video in software (JELLYCTRL_HW_DECODE=0, or the hardware decoder got stuck on this video).
+    software_only: Cell<bool>,
+    /// Pictures shown and dropped at the last check, and how many checks in a row dropped too many.
+    frames_seen: Cell<(u64, u64)>,
+    slow_windows: Cell<u32>,
+}
+
+/// The hardware video decoders may be used (unless JELLYCTRL_HW_DECODE=0). Android's "Hardware
+/// decoding in mpv" is only kept for backups: it was about the mpv player.
+fn hw_decoding_allowed() -> bool {
+    std::env::var("JELLYCTRL_HW_DECODE").map(|v| v != "0").unwrap_or(true)
 }
 
 /// No progress for this long while it should play: the stream or the pipeline is stuck. The
@@ -120,6 +137,8 @@ const STALL_MS: i64 = 20_000;
 const STALL_TRANSCODE_MS: i64 = 45_000;
 /// A state change or seek this long on the engine's thread doesn't come back.
 const STUCK_MS: i64 = 12_000;
+/// Asked to play, ready to, but standing still in PAUSED this long: push it to PLAYING.
+const KICK_MS: i64 = 3_000;
 
 thread_local! {
     static ACTIVE: RefCell<Option<Rc<Player>>> = const { RefCell::new(None) };
@@ -169,7 +188,8 @@ fn open(win: &Window, args: Args) {
     if let Some(old) = active() {
         old.close();
     }
-    let engine = match Engine::new() {
+    let hw = hw_decoding_allowed();
+    let engine = match Engine::new(hw) {
         Ok(e) => e,
         Err(e) => {
             win.toast(&f("Playback error: {a0}", &[("a0", &e)]));
@@ -221,6 +241,12 @@ fn open(win: &Window, args: Args) {
         progress_at: Cell::new(now_ms()),
         progress_sig: Cell::new((0, 0)),
         stall_pos: Cell::new(None),
+        diag_sample: Cell::new((0, 0, 0)),
+        recoveries: Cell::new(0),
+        kicked_at: Cell::new(0),
+        software_only: Cell::new(!hw),
+        frames_seen: Cell::new((0, 0)),
+        slow_windows: Cell::new(0),
     });
     // For checking on a device: JELLYCTRL_MAX_BITRATE=1000000 makes the server convert.
     if let Some(b) = std::env::var("JELLYCTRL_MAX_BITRATE").ok().and_then(|v| v.parse::<i64>().ok()) {
@@ -235,6 +261,28 @@ fn open(win: &Window, args: Args) {
                 if let Some(p) = w.upgrade().filter(|p| !p.closed.get()) {
                     tracing::info!("test: seek to {ms} ms");
                     p.seek_to(ms);
+                }
+            });
+        }
+        // JELLYCTRL_TEST_HANG=20: after 20 s the engine's thread hangs (as in a decoder that
+        // never comes back), for the watchdog to deal with.
+        if let Some(secs) = std::env::var("JELLYCTRL_TEST_HANG").ok().and_then(|v| v.parse::<u64>().ok()) {
+            let w = Rc::downgrade(&p);
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
+                if let Some(p) = w.upgrade().filter(|p| !p.closed.get()) {
+                    tracing::info!("test: engine hangs");
+                    p.engine().test_hang();
+                }
+            });
+        }
+        // JELLYCTRL_TEST_DIPS="20,40": a buffering dip (down and straight back up, as GStreamer
+        // reports a short network hiccup) after 20 s and after 40 s.
+        for secs in std::env::var("JELLYCTRL_TEST_DIPS").unwrap_or_default().split(',').filter_map(|s| s.parse::<u64>().ok()) {
+            let w = Rc::downgrade(&p);
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
+                if let Some(p) = w.upgrade().filter(|p| !p.closed.get()) {
+                    tracing::info!("test: buffering dip");
+                    p.engine().test_dip();
                 }
             });
         }
@@ -297,7 +345,7 @@ impl Player {
     /// stops on its own if it does) and starts over with a new one: same volume, nothing loaded.
     fn replace_engine(self: &Rc<Self>) {
         let old = self.engine();
-        let new = match Engine::new() {
+        let new = match Engine::new(!self.software_only.get()) {
             Ok(e) => e,
             Err(e) => {
                 tracing::warn!("player: no new engine: {e}");
@@ -313,9 +361,11 @@ impl Player {
         self.changed();
     }
 
-    /// Never an endless spinner: when playback should move on but hasn't for a while (or the
-    /// engine's thread hangs in a seek or state change), let the server convert it, and if that
-    /// doesn't help either, say so with a "Try again".
+    /// Never an endless spinner. When playback should move on but hasn't for a while (or the
+    /// engine's thread hangs in a seek or state change), it first starts again where it was with
+    /// a fresh pipeline and connection (that clears a dead connection or a wedged pipeline without
+    /// bothering the server); if it gets stuck again, the server converts it; if that stalls too,
+    /// the error screen says so with "Try again".
     fn watchdog(self: &Rc<Self>) {
         let now = now_ms();
         let e = self.engine();
@@ -331,22 +381,59 @@ impl Player {
             self.progress_sig.set((st.position_ms, if st.position_ms != pos { st.buffer_percent } else { st.buffer_percent.max(best) }));
             self.progress_at.set(now);
         }
+        let idle = now - self.progress_at.get();
+        // Ready to play, asked to play, yet standing still in PAUSED: give it a push first.
+        if waiting && stuck == 0 && idle > KICK_MS && e.paused_but_ready() && self.kicked_at.get() < self.progress_at.get() {
+            self.kicked_at.set(now);
+            diag::log("watchdog", &format!("reason=paused-while-ready action=play pos={}s {}", st.position_ms / 1000, e.diag_stats()));
+            e.play();
+            return;
+        }
         let limit = if self.playback.borrow().as_ref().is_some_and(|p| p.is_transcoding()) { STALL_TRANSCODE_MS } else { STALL_MS };
-        let stalled = active && (stuck > STUCK_MS || (waiting && now - self.progress_at.get() > limit));
+        let stalled = active && (stuck > STUCK_MS || (waiting && idle > limit));
         if !stalled {
             return;
         }
-        tracing::warn!("player: playback stuck at {} ms (engine busy for {stuck} ms, no progress for {} ms)", st.position_ms, now - self.progress_at.get());
         let Some(pb) = self.playback.borrow().clone() else { return };
-        self.stall_pos.set(Some(st.position_ms));
-        self.replace_engine();
-        if !(self.tried_fallback.get() || pb.offline || pb.is_transcoding()) {
-            self.tried_fallback.set(true);
-            self.set_notice(t("Playback got stuck - transcoding"));
-            self.reload(pb.audio_index, Some(pb.subtitle_index.unwrap_or(-1)), true);
+        let reason = if stuck > STUCK_MS {
+            "engine-busy"
+        } else if st.buffering {
+            "network"
         } else {
-            self.error.replace(Some(t("Playback got stuck. Check the connection and try again.").into()));
-            self.changed();
+            "frozen"
+        };
+        let step = self.recoveries.get();
+        let action = if step == 0 {
+            "restart"
+        } else if !(self.tried_fallback.get() || pb.offline || pb.is_transcoding()) {
+            "transcode"
+        } else {
+            "give-up"
+        };
+        tracing::warn!("player: playback stuck at {} ms ({reason}, engine busy for {stuck} ms, no progress for {idle} ms): {action}", st.position_ms);
+        diag::log("watchdog", &format!("reason={reason} action={action} pos={}s busy={stuck}ms no_progress={idle}ms {}", st.position_ms / 1000, e.diag_stats()));
+        self.recoveries.set(step + 1);
+        // A hardware decoder that hung (or a picture that froze with it): software from now on.
+        if reason != "network" && !self.software_only.get() && e.uses_hw_decoder() {
+            self.software_only.set(true);
+            diag::log("watchdog", "decoder=software from now on");
+        }
+        self.replace_engine();
+        match action {
+            "restart" => {
+                self.set_notice(t("Playback got stuck - starting again"));
+                self.start_engine(pb, st.position_ms);
+            }
+            "transcode" => {
+                self.stall_pos.set(Some(st.position_ms));
+                self.tried_fallback.set(true);
+                self.set_notice(t("Playback got stuck - transcoding"));
+                self.reload(pb.audio_index, Some(pb.subtitle_index.unwrap_or(-1)), true);
+            }
+            _ => {
+                self.error.replace(Some(t("Playback got stuck. Check the connection and try again.").into()));
+                self.changed();
+            }
         }
     }
 
@@ -689,6 +776,7 @@ impl Player {
         self.active_segment.replace(None);
         self.skipped.borrow_mut().clear();
         self.tried_fallback.set(false);
+        self.recoveries.set(0);
         self.subtitle_delay_ms.set(0);
         self.changed();
         let me = self.clone();
@@ -770,6 +858,8 @@ impl Player {
         }
         self.sync_report_stall();
         let paused = self.sync_active.get();
+        diag::log("load", &diag::describe(&resolved, start_ms));
+        self.diag_sample.set((now_ms(), diag::cpu_ms(), proxy::BYTES.load(std::sync::atomic::Ordering::Relaxed)));
         self.playback.replace(Some(resolved.clone()));
         self.reported_start.set(false);
         let subs: Vec<ExternalSub> = resolved.external_subs.iter().map(|s| ExternalSub { url: if resolved.offline { s.url.clone() } else { self.engine_url(&s.url) }, ..s.clone() }).collect();
@@ -1242,6 +1332,7 @@ impl Player {
 
     fn on_engine_error(self: &Rc<Self>, message: String) {
         let Some(pb) = self.playback.borrow().clone() else { return };
+        diag::log("error", &format!("pos={}s {}", self.engine().state().position_ms / 1000, self.engine().diag_stats()));
         if self.loading.get() {
             return;
         }
@@ -1289,6 +1380,7 @@ impl Player {
             return;
         }
         let st = self.engine().state();
+        self.diag_tick(&st);
         if let Some(at) = self.sleep_at.get() {
             if now_ms() >= at {
                 self.sleep_now();
@@ -1343,6 +1435,60 @@ impl Player {
         if changed {
             self.changed();
         }
+    }
+
+    /// Every 10 s: when the phone drops more than a third of the pictures for 30 s in a row while
+    /// nothing else is wrong (it can't decode this video in time), the server converts it.
+    fn check_decoding_speed(self: &Rc<Self>, st: &EngineState) {
+        let (rendered, dropped) = self.engine().frame_counts();
+        let (r0, d0) = self.frames_seen.replace((rendered, dropped));
+        let playing = st.play_when_ready && !st.buffering && !st.ended && !self.sync_active.get();
+        if !playing || rendered < r0 || dropped < d0 {
+            self.slow_windows.set(0);
+            return;
+        }
+        let (r, d) = (rendered - r0, dropped - d0);
+        if r + d < 24 || d * 3 < r + d {
+            self.slow_windows.set(0);
+            return;
+        }
+        self.slow_windows.set(self.slow_windows.get() + 1);
+        let Some(pb) = self.playback.borrow().clone() else { return };
+        if self.slow_windows.get() < 3 || self.tried_fallback.get() || pb.offline || pb.is_transcoding() {
+            return;
+        }
+        diag::log("too-slow", &format!("action=transcode pos={}s shown={r} dropped={d} {}", st.position_ms / 1000, self.engine().diag_stats()));
+        self.tried_fallback.set(true);
+        self.slow_windows.set(0);
+        self.set_notice(t("This video is too heavy for this phone - transcoding"));
+        self.reload(pb.audio_index, Some(pb.subtitle_index.unwrap_or(-1)), true);
+    }
+
+    /// Every 10 s while a video is loaded: a line in the diagnostics log.
+    fn diag_tick(self: &Rc<Self>, st: &EngineState) {
+        let now = now_ms();
+        let (t0, cpu0, bytes0) = self.diag_sample.get();
+        if now - t0 < 10_000 {
+            return;
+        }
+        let cpu = diag::cpu_ms();
+        let bytes = proxy::BYTES.load(std::sync::atomic::Ordering::Relaxed);
+        self.diag_sample.set((now, cpu, bytes));
+        self.check_decoding_speed(st);
+        let dt = (now - t0).max(1);
+        diag::log(
+            "stats",
+            &format!(
+                "pos={}s playing={} buffering={} cpu={}% net={}kbit/s temp={}C {}",
+                st.position_ms / 1000,
+                st.play_when_ready,
+                st.buffering,
+                (cpu - cpu0) * 100 / dt,
+                (bytes.saturating_sub(bytes0) as i64) * 8 / dt,
+                diag::cpu_temp().unwrap_or(0),
+                self.engine().diag_stats()
+            ),
+        );
     }
 
     // ---------------------------------------------------------------- reports
@@ -1443,6 +1589,9 @@ impl Player {
             rt::spawn_local(async { syncplay::set_ignore_wait(true).await });
         }
         self.report_stop();
+        if self.playback.borrow().is_some() {
+            diag::log("close", &format!("pos={}s {}", self.engine().state().position_ms / 1000, self.engine().diag_stats()));
+        }
         self.engine().release();
         self.keep_awake(false);
         ACTIVE.with(|a| {

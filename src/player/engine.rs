@@ -4,10 +4,12 @@
 //! phone play nearly every format, like mpv on Android; text subtitles are drawn by textoverlay
 //! (size and colour from the settings), ASS by assrender, PGS/DVD as pictures.
 //!
-//! Video is decoded in software (gst-libav, dav1d, libvpx): the phone's V4L2 stateful decoders
-//! (Qualcomm iris: v4l2h264dec, v4l2h265dec, v4l2vp9dec) never come back from a flushing seek
-//! there, so every resume point and every seek left the picture standing still with the spinner
-//! for good. JELLYCTRL_HW_DECODE=1 lets playbin pick them again (for testing).
+//! Video is decoded by the phone's hardware (V4L2 stateful decoders, Qualcomm iris: v4l2h264dec,
+//! v4l2h265dec, v4l2vp9dec) when it can: an 18 Mbit/s 1080p HEVC film takes under a core that way
+//! instead of one and a half. With seeks and resume points on the engine's own thread and the
+//! first picture not shown before the resume seek, they seek reliably (41 random seeks in a row
+//! on the phone, each done in under 2 s; 1.0.4 turned them off because they hung there). An engine that still gets stuck is replaced by one that decodes in software (gst-libav, dav1d,
+//! libvpx) for the rest of that video. JELLYCTRL_HW_DECODE=0 always decodes in software.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -45,6 +47,12 @@ pub struct LoadRequest {
 }
 
 const FLAG_TEXT: u32 = 0x4;
+const NET_BUFFER_NS: i64 = 30_000_000_000;
+const NET_BUFFER_BYTES: i32 = 96 * 1024 * 1024;
+/// Playback starts (and goes on after running dry) once this share of the buffer is filled (3 s),
+/// and pauses to buffer only when it's nearly empty.
+const NET_HIGH_WATERMARK: f64 = 0.10;
+const NET_LOW_WATERMARK: f64 = 0.01;
 
 /// Work on the pipeline, done in order on the engine's own thread.
 type Job = Box<dyn FnOnce(&gst::Element) + Send>;
@@ -91,34 +99,47 @@ pub struct Engine {
     load_gen: Cell<u64>,
     /// When the job the engine's thread is busy with started (monotonic ms; 0 = idle).
     job_since: Arc<AtomicI64>,
+    /// For the diagnostics log: the decoders and converters playbin plugged in.
+    elements: Arc<std::sync::Mutex<Vec<String>>>,
+    /// Frames the sink reported late (QoS) since the load.
+    qos_dropped: Cell<u64>,
+    /// When buffering and the last seek started (monotonic ms, 0 = not), for the diagnostics log.
+    buffering_since: Cell<i64>,
+    seek_since: Cell<i64>,
+    /// Whether it should be playing (read by queued state changes when they run).
+    want_playing: Arc<std::sync::atomic::AtomicBool>,
+    targets_queued: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 fn mono_ms() -> i64 {
     glib::monotonic_time() / 1000
 }
 
-/// Keeps playbin away from the V4L2 stateful video decoders (see the top of this file).
-fn prefer_software_decoders() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        if std::env::var_os("JELLYCTRL_HW_DECODE").is_some() {
-            return;
-        }
-        let reg = gst::Registry::get();
-        for f in reg.features_by_plugin("video4linux2") {
-            if let Ok(ef) = f.downcast::<gst::ElementFactory>() {
-                if ef.klass().contains("Decoder") && ef.klass().contains("Video") {
-                    tracing::debug!("engine: not using {}", ef.name());
-                    ef.set_rank(gst::Rank::NONE);
-                }
-            }
-        }
+/// Lets playbin pick the V4L2 hardware video decoders, or keeps it away from them (their rank,
+/// read when the next video is plugged together; one video engine runs at a time).
+fn set_hw_decoding(on: bool) {
+    static RANKS: std::sync::OnceLock<Vec<(gst::ElementFactory, gst::Rank)>> = std::sync::OnceLock::new();
+    let ranks = RANKS.get_or_init(|| {
+        gst::Registry::get()
+            .features_by_plugin("video4linux2")
+            .into_iter()
+            .filter_map(|f| f.downcast::<gst::ElementFactory>().ok())
+            .filter(|ef| ef.klass().contains("Decoder") && ef.klass().contains("Video"))
+            .map(|ef| {
+                let r = ef.rank();
+                (ef, r)
+            })
+            .collect()
     });
+    for (ef, rank) in ranks {
+        ef.set_rank(if on { *rank } else { gst::Rank::NONE });
+    }
 }
 
 impl Engine {
-    pub fn new() -> anyhow::Result<Rc<Engine>> {
-        prefer_software_decoders();
+    /// `hw`: the hardware video decoders may be used.
+    pub fn new(hw: bool) -> anyhow::Result<Rc<Engine>> {
+        set_hw_decoding(hw);
         let playbin = gst::ElementFactory::make("playbin").build()?;
         let sink = gst::ElementFactory::make("gtk4paintablesink").build().map_err(|_| anyhow::anyhow!("gtk4paintablesink"))?;
         let paintable: gdk::Paintable = sink.property("paintable");
@@ -133,6 +154,11 @@ impl Engine {
             sink.clone()
         };
         playbin.set_property("video-sink", &video_sink);
+        // A deep network buffer: up to 30 s (at most 96 MB) of the stream is kept ahead, so a
+        // Wi-Fi hiccup or a connection that has to be made again doesn't stop the picture. The
+        // default (2 s, 2 MB: about 1 s of an 18 Mbit/s film) ran dry several times a minute.
+        playbin.set_property("buffer-duration", NET_BUFFER_NS);
+        playbin.set_property("buffer-size", NET_BUFFER_BYTES);
         let (jtx, jrx) = std::sync::mpsc::channel::<Job>();
         let pb = playbin.clone();
         let job_since = Arc::new(AtomicI64::new(0));
@@ -170,6 +196,12 @@ impl Engine {
             starts: stx,
             load_gen: Cell::new(0),
             job_since,
+            elements: Arc::new(std::sync::Mutex::new(vec![])),
+            qos_dropped: Cell::new(0),
+            buffering_since: Cell::new(0),
+            seek_since: Cell::new(0),
+            want_playing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            targets_queued: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         });
         let weak = Rc::downgrade(&e);
         glib::MainContext::default().spawn_local(async move {
@@ -197,8 +229,21 @@ impl Engine {
         // Subtitle look: textoverlay elements appear inside playbin as it plugs things together.
         let (tx, rx) = async_channel::unbounded::<gst::Element>();
         if let Some(bin) = e.playbin.downcast_ref::<gst::Bin>() {
+            let elements = e.elements.clone();
             bin.connect_deep_element_added(move |_, _, el| {
                 let name = el.factory().map(|f| f.name().to_string()).unwrap_or_default();
+                let klass = el.factory().map(|f| f.klass().to_string()).unwrap_or_default();
+                if name == "queue2" {
+                    el.set_property("high-watermark", NET_HIGH_WATERMARK);
+                    el.set_property("low-watermark", NET_LOW_WATERMARK);
+                }
+                if klass.contains("Decoder") || klass.contains("Demuxer") || name.contains("convert") || name == "queue2" || name.starts_with("v4l2") {
+                    if let Ok(mut l) = elements.lock() {
+                        if !l.contains(&name) {
+                            l.push(name.clone());
+                        }
+                    }
+                }
                 if name == "textoverlay" || name == "subtitleoverlay" {
                     let _ = tx.try_send(el.clone());
                 }
@@ -245,6 +290,69 @@ impl Engine {
         match self.job_since.load(Ordering::SeqCst) {
             0 => 0,
             t => (mono_ms() - t).max(0),
+        }
+    }
+
+    /// For the diagnostics log: the pipeline's state, the decoders in use, what reaches the
+    /// screen (format and size) and the frames shown and dropped.
+    pub fn diag_stats(&self) -> String {
+        let (_, cur, pending) = self.playbin.state(gst::ClockTime::ZERO);
+        let mut out = format!("state={cur:?}{} buffer={}%", if pending != gst::State::VoidPending { format!(">{pending:?}") } else { String::new() }, self.buffering_pct.get());
+        if let Ok(l) = self.elements.lock() {
+            out.push_str(&format!(" elements={}", l.join(",")));
+        }
+        if let Some(caps) = self.sink.static_pad("sink").and_then(|p| p.current_caps()) {
+            if let Some(st) = caps.structure(0) {
+                let fmt = st.get::<String>("format").unwrap_or_default();
+                let mem = caps.features(0).map(|f| f.to_string().replace("memory:", "")).unwrap_or_default();
+                out.push_str(&format!(" sinkcaps={fmt}/{}/{}x{}", mem, st.get::<i32>("width").unwrap_or(0), st.get::<i32>("height").unwrap_or(0)));
+            }
+        }
+        if self.sink.find_property("stats").is_some() {
+            let st: gst::Structure = self.sink.property("stats");
+            out.push_str(&format!(" rendered={} dropped={}", st.get::<u64>("rendered").unwrap_or(0), st.get::<u64>("dropped").unwrap_or(0)));
+        }
+        out.push_str(&format!(" qos={}", self.qos_dropped.get()));
+        out
+    }
+
+    /// Frames the video sink showed and dropped (late) since it last started.
+    pub fn frame_counts(&self) -> (u64, u64) {
+        if self.sink.find_property("stats").is_none() {
+            return (0, 0);
+        }
+        let st: gst::Structure = self.sink.property("stats");
+        (st.get::<u64>("rendered").unwrap_or(0), st.get::<u64>("dropped").unwrap_or(0))
+    }
+
+    /// A V4L2 hardware decoder is plugged in.
+    pub fn uses_hw_decoder(&self) -> bool {
+        self.elements.lock().map(|l| l.iter().any(|n| n.starts_with("v4l2"))).unwrap_or(false)
+    }
+
+    /// Standing in PAUSED although nothing is missing (buffer full, no seek on its way).
+    pub fn paused_but_ready(&self) -> bool {
+        let (_, cur, pending) = self.playbin.state(gst::ClockTime::ZERO);
+        cur == gst::State::Paused && pending == gst::State::VoidPending && self.buffering_pct.get() >= 100 && self.pending_seek.get().is_none() && self.seeking_to.get().is_none() && !self.is_live.get()
+    }
+
+    /// For tests: the engine's thread hangs for a minute, then the pipeline stops (as a hung
+    /// decoder would leave it).
+    pub fn test_hang(&self) {
+        self.run(|pb| {
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            let _ = pb.set_state(gst::State::Null);
+        });
+        self.run(|_| {});
+    }
+
+    /// For tests: a short buffering dip while the engine's thread is busy with something else
+    /// for a moment (a state change, a track switch).
+    pub fn test_dip(&self) {
+        self.run(|_| std::thread::sleep(std::time::Duration::from_millis(300)));
+        if let Some(bus) = self.playbin.bus() {
+            let _ = bus.post(gst::message::Buffering::builder(5).src(&self.playbin).build());
+            let _ = bus.post(gst::message::Buffering::builder(100).src(&self.playbin).build());
         }
     }
 
@@ -304,6 +412,12 @@ impl Engine {
         }
         self.buffering_pct.set(100);
         self.is_live.set(false);
+        self.qos_dropped.set(0);
+        self.buffering_since.set(0);
+        self.seek_since.set(0);
+        if let Ok(mut l) = self.elements.lock() {
+            l.clear();
+        }
         self.req.replace(Some(req));
         let flags = self.text_flags();
         let offset = self.delay_ms.get() * 1_000_000;
@@ -366,6 +480,11 @@ impl Engine {
                 self.changed();
             }
             MessageView::AsyncDone(_) => {
+                if let (Some(ms), t) = (self.seeking_to.get(), self.seek_since.replace(0)) {
+                    if t > 0 {
+                        super::diag::log("seeked", &format!("to={}s took={}ms", ms / 1000, mono_ms() - t));
+                    }
+                }
                 self.seeking_to.set(None);
                 if self.pending_seek.get().is_none() {
                     self.set_show_preroll(true);
@@ -375,6 +494,7 @@ impl Engine {
                 }
                 if let Some(ms) = self.pending_seek.take() {
                     self.seeking_to.set(Some(ms));
+                    self.seek_since.set(mono_ms());
                     // ACCURATE like every other seek: the resume point, not the keyframe before it.
                     self.run(move |pb| {
                         let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, gst::ClockTime::from_mseconds(ms.max(0) as u64));
@@ -390,6 +510,12 @@ impl Engine {
                     return;
                 }
                 let pct = b.percent();
+                if pct < 100 && self.buffering_since.get() == 0 {
+                    self.buffering_since.set(mono_ms());
+                } else if pct >= 100 && self.buffering_since.get() > 0 {
+                    let mode = b.buffering_stats();
+                    super::diag::log("buffered", &format!("took={}ms mode={:?} in={}kbit/s", mono_ms() - self.buffering_since.replace(0), mode.0, mode.1 / 1000 * 8));
+                }
                 self.buffering_pct.set(pct);
                 self.state.borrow_mut().buffering = pct < 100;
                 self.update_target();
@@ -400,9 +526,14 @@ impl Engine {
                     if sc.current() == gst::State::Playing {
                         self.state.borrow_mut().buffering = false;
                     }
+                    // Settled somewhere else than wanted (a change raced with another): once more.
+                    if sc.pending() == gst::State::VoidPending && sc.current() >= gst::State::Paused {
+                        self.update_target();
+                    }
                     self.changed();
                 }
             }
+            MessageView::Qos(_) => self.qos_dropped.set(self.qos_dropped.get() + 1),
             MessageView::StreamsSelected(_) | MessageView::StreamCollection(_) => {}
             _ => {}
         }
@@ -417,12 +548,29 @@ impl Engine {
         // Not before the start position is reached: playing from 0 first would show (and hand GTK)
         // pictures from the wrong place.
         let want = if s.play_when_ready && self.pending_seek.get().is_none() && (self.buffering_pct.get() >= 100 || self.is_live.get()) && !s.ended { gst::State::Playing } else { gst::State::Paused };
+        let playing = want == gst::State::Playing;
+        self.want_playing.store(playing, Ordering::SeqCst);
         let (_, cur, pending) = self.playbin.state(gst::ClockTime::ZERO);
-        if cur != want && pending != want {
-            self.run(move |pb| {
-                let _ = pb.set_state(want);
-            });
+        let heading = if pending == gst::State::VoidPending { cur } else { pending };
+        // A change that is still queued decides with the newest wish when it runs, so a quick
+        // "pause" then "play" (a short buffering dip) can never leave it paused for good: the
+        // pause used to be queued, the play skipped because the state hadn't changed yet.
+        if heading == want && self.targets_queued.load(Ordering::SeqCst) == 0 {
+            return;
         }
+        self.targets_queued.fetch_add(1, Ordering::SeqCst);
+        let wish = self.want_playing.clone();
+        let queued = self.targets_queued.clone();
+        self.run(move |pb| {
+            queued.fetch_sub(1, Ordering::SeqCst);
+            let want = if wish.load(Ordering::SeqCst) { gst::State::Playing } else { gst::State::Paused };
+            let (_, cur, pending) = pb.state(gst::ClockTime::ZERO);
+            let heading = if pending == gst::State::VoidPending { cur } else { pending };
+            // Not while nothing is loaded (stopped, or the start failed).
+            if heading != want && heading >= gst::State::Paused {
+                let _ = pb.set_state(want);
+            }
+        });
     }
 
     pub fn play(&self) {
@@ -454,6 +602,7 @@ impl Engine {
         let speed = self.state.borrow().speed;
         let pos = gst::ClockTime::from_mseconds(ms as u64);
         self.seeking_to.set(Some(ms));
+        self.seek_since.set(mono_ms());
         self.run(move |pb| {
             if (speed - 1.0).abs() < 0.001 {
                 let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, pos);
