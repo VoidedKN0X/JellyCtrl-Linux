@@ -75,7 +75,7 @@ pub fn date(iso: Option<&str>) -> Option<String> {
 
 /// "1 May 2024, 20:00".
 pub fn date_time(iso: Option<&str>) -> Option<String> {
-    local(iso)?.format("%-d %b %Y, %H:%M").ok().map(|s| s.to_string())
+    local(iso).map(|d| crate::i18n::format_date(&d, "%-d %b %Y, %H:%M"))
 }
 
 /// "20:00".
