@@ -8,7 +8,7 @@ sh scripts/build-phone.sh --release
 R=target/release-pkg/JellyCtrl-Linux-$V-aarch64-alpine
 rm -rf "$R"; mkdir -p "$R"
 cp target/aarch64-unknown-linux-musl/release/jellyctrl "$R/"
-cp data/com.vknxworks.JellyCtrl.desktop data/icons/com.vknxworks.JellyCtrl.png LICENSE "$R/"
+cp data/com.vknxworks.JellyCtrl.desktop data/com.vknxworks.JellyCtrl.metainfo.xml data/icons/com.vknxworks.JellyCtrl.png LICENSE "$R/"
 cat > "$R/install.sh" <<'INST'
 #!/bin/sh
 # Installs JellyCtrl for the current user (no root). Run on the phone:  sh install.sh

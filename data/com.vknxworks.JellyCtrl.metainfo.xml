@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.vknxworks.JellyCtrl</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>JellyCtrl</name>
+  <summary>Movies, shows, music and Live TV from your Jellyfin server</summary>
+  <developer id="com.vknxworks">
+    <name>VKNXWorks</name>
+  </developer>
+  <description>
+    <p>JellyCtrl is the app for your Jellyfin server: watch movies and shows, listen to music, watch Live TV and manage your server. It is the Linux version of JellyCtrl for Android, with GStreamer as the player.</p>
+    <p>Written natively in Rust with GTK 4 and libadwaita for postmarketOS and other Linux phones with Phosh: no Android runtime, no emulation, no web view.</p>
+    <ul>
+      <li>Plays almost anything directly, transcoding only when needed</li>
+      <li>Home with Continue watching and the newest films and shows</li>
+      <li>Video player with skip intro, next episode and subtitles</li>
+      <li>Music with background playback and a queue</li>
+      <li>Live TV with a guide and recordings</li>
+      <li>Downloads for watching offline</li>
+      <li>Remote control of your other Jellyfin devices</li>
+      <li>The full server dashboard</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.vknxworks.JellyCtrl.desktop</launchable>
+  <url type="homepage">https://github.com/VoidedKN0X/JellyCtrl-Linux</url>
+  <url type="bugtracker">https://github.com/VoidedKN0X/JellyCtrl-Linux/issues</url>
+  <url type="vcs-browser">https://github.com/VoidedKN0X/JellyCtrl-Linux</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+    <category>Audio</category>
+    <category>Player</category>
+    <category>TV</category>
+  </categories>
+  <provides>
+    <binary>jellyctrl</binary>
+  </provides>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>touch</control>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.8" date="2026-12-15">
+      <description>
+        <p>Full review: memory leaks fixed, lower idle battery use, smoother scrolling with the Android blur, text grows with the system text size, no keyboard popping up on page open, a "Run in the background" switch where the app can run in the background, translations and dates in your language, and many smaller look and stability fixes.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.8</url>
+    </release>
+    <release version="1.0.7" date="2026-12-14">
+      <description>
+        <p>Screens line up with the Android app: content and top bars 20 px from both edges, no doubled top bar padding.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.7</url>
+    </release>
+    <release version="1.0.6" date="2026-12-14">
+      <description>
+        <p>High-bitrate films no longer stall and fall back to transcoding: a 30 s network buffer instead of 2 s, dead connections are reconnected at once, and a race that could leave playback paused is fixed. Hardware video decoding is back (about half the CPU and cooler), with an automatic restart in software if it ever gets stuck; transcoding is now the last resort. A privacy-safe playback log (~/.local/state/jellyctrl/playback.log) helps diagnose any future problem.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.6</url>
+    </release>
+    <release version="1.0.5" date="2026-12-14">
+      <description>
+        <p>The Ctrl Tonal look of the Android app 0.17: colours from one tone (colour from the system accent by default), floating tab bar, new top bars, Continue hero, cards and switches, new app icon, system fonts. Playback is unchanged from 1.0.4.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.5</url>
+    </release>
+    <release version="1.0.4" date="2026-12-14">
+      <description>
+        <p>Resuming or seeking a video no longer loads forever: the phone's hardware video decoders hang on seeks, so video is now decoded in software (smooth up to 4K HEVC 10-bit). A watchdog switches to a transcoded stream if playback ever stops making progress, and shows an error with Try again instead of endless loading.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.4</url>
+    </release>
+    <release version="1.0.3" date="2026-12-14">
+      <description>
+        <p>Playing a video that starts at a saved position (resume) no longer freezes the app; closing the player and quitting the app now always work, also right after a video; a second player can open while one is closing; long device addresses wrap.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.3</url>
+    </release>
+    <release version="1.0.2" date="2026-12-13">
+      <description>
+        <p>The app could make two encryption keys at once and lose data sealed with the first; background checks could hang the first time they needed the keyring.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.2</url>
+    </release>
+    <release version="1.0.1" date="2026-12-13">
+      <description>
+        <p>Background checks could hang the first time they needed the keyring.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.1</url>
+    </release>
+    <release version="1.0.0" date="2026-12-13">
+      <description>
+        <p>First release.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.0</url>
+    </release>
+  </releases>
+</component>
