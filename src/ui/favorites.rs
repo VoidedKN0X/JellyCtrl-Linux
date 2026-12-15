@@ -45,7 +45,7 @@ pub fn open(win: &Window) {
         },
         move |groups: Vec<(&'static str, Vec<Item>)>| {
             if groups.is_empty() {
-                return widgets::empty("non-starred-symbolic", t("No favourites yet"), Some(t("Tap the heart on any film, show or song to find it here."))).upcast();
+                return widgets::empty("heart-outline-symbolic", t("No favourites yet"), Some(t("Tap the heart on any film, show or song to find it here."))).upcast();
             }
             let Some(client) = accounts::client() else { return gtk::Box::new(gtk::Orientation::Vertical, 0).upcast() };
             let body = widgets::column();

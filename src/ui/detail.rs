@@ -613,16 +613,16 @@ fn actions_block(win: &Window, c: &Client, d: &Detail, reload: Rc<dyn Fn()>) -> 
     {
         let fav = Rc::new(Cell::new(item.favorite()));
         let (w, id, fv) = (win.clone(), item.id.clone(), fav.clone());
-        let (b, btn, lab) = round_action(if item.favorite() { "starred-symbolic" } else { "non-starred-symbolic" }, t("Favourite"), item.favorite(), |_| {});
+        let (b, btn, lab) = round_action(if item.favorite() { "emblem-favorite-symbolic" } else { "heart-outline-symbolic" }, t("Favourite"), item.favorite(), |_| {});
         btn.connect_clicked(move |btn| {
             let target = !fv.get();
             fv.set(target);
-            btn.set_icon_name(if target { "starred-symbolic" } else { "non-starred-symbolic" });
+            btn.set_icon_name(if target { "emblem-favorite-symbolic" } else { "heart-outline-symbolic" });
             set_round(btn, &lab, target, t("Favourite"));
             let (btn2, lab2, fv2) = (btn.clone(), lab.clone(), fv.clone());
             actions::set_favorite(&w, &id, target, move || {
                 fv2.set(!target);
-                btn2.set_icon_name(if !target { "starred-symbolic" } else { "non-starred-symbolic" });
+                btn2.set_icon_name(if !target { "emblem-favorite-symbolic" } else { "heart-outline-symbolic" });
                 set_round(&btn2, &lab2, !target, t("Favourite"));
             });
         });

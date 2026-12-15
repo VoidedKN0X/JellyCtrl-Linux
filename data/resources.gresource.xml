@@ -2,6 +2,7 @@
 <gresources>
   <gresource prefix="/com/vknxworks/JellyCtrl">
     <file alias="style.css">style.css</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/actions/heart-outline-symbolic.svg">icons/scalable/actions/heart-outline-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="icons/scalable/actions/emblem-favorite-symbolic.svg">icons/scalable/actions/emblem-favorite-symbolic.svg</file>
   </gresource>
 </gresources>

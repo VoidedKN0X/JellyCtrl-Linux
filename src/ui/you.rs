@@ -49,7 +49,7 @@ pub fn open(win: &Window) {
     // Your stuff.
     let g = Group::new(Some(t("Your stuff")));
     let w = win.clone();
-    g.add(&widgets::nav_row(t("Favourites"), None, Some("starred-symbolic"), move || crate::ui::favorites::open(&w)));
+    g.add(&widgets::nav_row(t("Favourites"), None, Some("heart-outline-symbolic"), move || crate::ui::favorites::open(&w)));
     let w = win.clone();
     let dl = widgets::nav_row(t("Downloads"), crate::ui::downloads::summary().as_deref(), Some("folder-download-symbolic"), move || crate::ui::downloads::open(&w));
     let dl2 = dl.clone();

@@ -134,7 +134,7 @@ pub fn sheet(win: &Window, item: &Item) {
     }
     {
         let (w, id) = (w.clone(), it.id.clone());
-        a.push(Action::new(if fav { "starred-symbolic" } else { "non-starred-symbolic" }, if fav { t("Remove from favourites") } else { t("Add to favourites") }, move || set_favorite(&w, &id, !fav, || {})));
+        a.push(Action::new(if fav { "emblem-favorite-symbolic" } else { "heart-outline-symbolic" }, if fav { t("Remove from favourites") } else { t("Add to favourites") }, move || set_favorite(&w, &id, !fav, || {})));
     }
     if item.kind() != "Playlist" && (item.is_playable() || item.is_folder) {
         let (w, i) = (w.clone(), it.clone());

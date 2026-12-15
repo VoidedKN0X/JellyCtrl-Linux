@@ -63,7 +63,7 @@ fn content(win: &Window, views: Vec<Item>) -> gtk::Widget {
     let group = Group::new(None);
     group.root.set_margin_top(0);
     let w = win.clone();
-    group.add(&widgets::nav_row(t("Favourites"), None, Some("starred-symbolic"), move || crate::ui::favorites::open(&w)));
+    group.add(&widgets::nav_row(t("Favourites"), None, Some("heart-outline-symbolic"), move || crate::ui::favorites::open(&w)));
     let w = win.clone();
     group.add(&widgets::nav_row(t("Downloads"), crate::ui::downloads::summary().as_deref(), Some("folder-download-symbolic"), move || crate::ui::downloads::open(&w)));
     body.append(&group.root);
