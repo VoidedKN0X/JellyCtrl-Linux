@@ -44,6 +44,20 @@
     <control>keyboard</control>
     <control>pointing</control>
   </supports>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/VoidedKN0X/JellyCtrl-Linux/main/data/screenshots/1-home.png</image>
+      <caption>Home: continue watching and what's new</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/VoidedKN0X/JellyCtrl-Linux/main/data/screenshots/2-search.png</image>
+      <caption>Search across films, shows and music</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/VoidedKN0X/JellyCtrl-Linux/main/data/screenshots/3-you.png</image>
+      <caption>Favourites, downloads, casting and watching together</caption>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
     <release version="1.0.8" date="2026-12-15">

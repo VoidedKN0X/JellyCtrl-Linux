@@ -10,6 +10,14 @@ player. No Android runtime, no emulation, no web view.
 
 Part of the Ctrl series by VKNXWorks.
 
+## Screenshots
+
+<p>
+  <img src="data/screenshots/1-home.png" width="200" alt="Home: continue watching and what&#x27;s new">
+  <img src="data/screenshots/2-search.png" width="200" alt="Search across films, shows and music">
+  <img src="data/screenshots/3-you.png" width="200" alt="Favourites, downloads, casting and watching together">
+</p>
+
 ## Install on your phone (postmarketOS / Alpine, aarch64)
 
 **With apk (recommended).** Add the [Ctrl apk repository](https://github.com/VoidedKN0X/ctrl-apk) to the phone once (three commands, in its README), then:
