@@ -70,7 +70,7 @@ fn local(iso: Option<&str>) -> Option<glib::DateTime> {
 
 /// "1 May 2024".
 pub fn date(iso: Option<&str>) -> Option<String> {
-    local(iso)?.format("%-d %b %Y").ok().map(|s| s.to_string())
+    local(iso).map(|d| crate::i18n::format_date(&d, "%-d %b %Y"))
 }
 
 /// "1 May 2024, 20:00".
@@ -189,7 +189,7 @@ pub fn air_day(iso: Option<&str>) -> Option<String> {
         -1 => t("yesterday").into(),
         0 => t("today").into(),
         1 => t("tomorrow").into(),
-        _ => a.format("%a %-d %b").ok()?.to_string(),
+        _ => crate::i18n::format_date(&a, "%a %-d %b"),
     })
 }
 
