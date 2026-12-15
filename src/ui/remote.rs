@@ -57,7 +57,6 @@ fn open_with(win: &Window, admin_view: bool) {
     );
     holder.replace(Some(l.clone()));
     let (page, _) = widgets::page(if admin_view { t("Active devices") } else { t("Control another device") }, &l.stack);
-    page.set_tag(Some("remote"));
     // Refreshed while it's on screen, not in the background.
     let weak = page.downgrade();
     glib::timeout_add_local(std::time::Duration::from_secs(5), move || {

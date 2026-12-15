@@ -300,7 +300,6 @@ pub fn open(win: &Window) {
         move |d, reload| dashboard(&w, d, reload),
     );
     let (pg, _) = page(t("Server"), &stack, false);
-    pg.set_tag(Some("admin"));
     refresh_while_shown(&stack, 10, reload);
     win.push(&pg);
 }

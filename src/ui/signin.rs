@@ -435,7 +435,6 @@ fn login_page(win: &Window, adding: bool, url: String, info: PublicSystemInfo, u
         });
     }
     let (page, _) = widgets::page(t("Sign in"), &widgets::scroll(&body));
-    page.set_tag(Some("signin-user"));
     let _ = glib::MainContext::default();
     page
 }

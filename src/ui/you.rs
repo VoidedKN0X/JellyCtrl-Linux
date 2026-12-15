@@ -134,7 +134,6 @@ pub fn open(win: &Window) {
         body.append(&gtk::Label::builder().label(s).css_classes(["ctrl-label"]).margin_top(10).build());
     }
     let (page, _) = widgets::page(t("You"), &widgets::scroll(&body));
-    page.set_tag(Some("you"));
     win.push(&page);
 }
 

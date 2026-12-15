@@ -87,7 +87,6 @@ fn gb(v: u32) -> String {
 pub fn open(win: &Window) {
     let body = widgets::column();
     let (page, _) = widgets::page(t("Settings"), &widgets::scroll(&body));
-    page.set_tag(Some("settings"));
     fill(win, &body);
     let (w, b) = (win.clone(), body.clone());
     // Back from the PIN or Home screen pages: show the current state.

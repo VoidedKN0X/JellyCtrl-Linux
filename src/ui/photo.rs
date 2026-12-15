@@ -85,7 +85,7 @@ pub fn open(win: &Window, parent_id: &str, start_id: &str) {
     overlay.add_overlay(&back);
     let caption = gtk::Label::builder().css_classes(["photo-caption"]).halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(24).ellipsize(gtk::pango::EllipsizeMode::Middle).build();
     overlay.add_overlay(&caption);
-    let page = adw::NavigationPage::builder().title(t("Photos")).tag("photo").child(&overlay).build();
+    let page = adw::NavigationPage::builder().title(t("Photos")).child(&overlay).build();
     let (parent, start) = (parent_id.to_string(), start_id.to_string());
     let (st, cap, back2, w) = (stack.clone(), caption.clone(), back.clone(), win.clone());
     rt::spawn_local(async move {

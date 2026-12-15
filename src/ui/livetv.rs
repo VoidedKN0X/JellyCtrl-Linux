@@ -43,7 +43,6 @@ pub fn open_tab(win: &Window, tab: &str) {
     if let Some(tv) = page.child().and_downcast::<adw::ToolbarView>() {
         tv.add_top_bar(&switcher);
     }
-    page.set_tag(Some("livetv"));
     win.push(&page);
 }
 
