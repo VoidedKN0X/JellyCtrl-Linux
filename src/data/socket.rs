@@ -42,18 +42,23 @@ pub fn start() {
     if STARTED.with(|s| s.replace(true)) {
         return;
     }
+    poke();
+}
+
+/// Something the connection depends on changed (foreground, account, settings, music or the
+/// player): open or close it now, and tell the server when "Let other devices control this phone"
+/// flipped. Called where those change (no polling timer: it woke the phone every 2 s). Main thread.
+pub fn poke() {
+    if !STARTED.with(|s| s.get()) || !gtk::glib::MainContext::default().is_owner() {
+        return;
+    }
     update();
-    gtk::glib::timeout_add_seconds_local(2, || {
-        update();
-        // "Let other devices control this phone" flipped: tell the server straight away.
-        let on = prefs::load().remote_control;
-        if REMOTE.with(|r| r.replace(Some(on))).is_some_and(|was| was != on) {
-            if let Some(c) = accounts::client() {
-                rt::rt().spawn(async move { c.post_capabilities(on).await });
-            }
+    let on = prefs::load().remote_control;
+    if REMOTE.with(|r| r.replace(Some(on))).is_some_and(|was| was != on) {
+        if let Some(c) = accounts::client() {
+            rt::rt().spawn(async move { c.post_capabilities(on).await });
         }
-        gtk::glib::ControlFlow::Continue
-    });
+    }
 }
 
 /// Opens, keeps or closes the connection as the situation asks. Main thread.

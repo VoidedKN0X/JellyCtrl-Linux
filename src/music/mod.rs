@@ -102,7 +102,7 @@ struct Music {
     tick: Option<glib::SourceId>,
 }
 
-type Watcher = (glib::WeakRef<gtk::Widget>, Rc<dyn Fn(&State)>);
+type Watcher = (glib::WeakRef<gtk::Widget>, std::rc::Weak<dyn Fn(&State)>);
 
 thread_local! {
     static M: RefCell<Option<Music>> = const { RefCell::new(None) };
@@ -414,11 +414,13 @@ fn start_tick() {
         return;
     }
     let id = glib::timeout_add_local(std::time::Duration::from_millis(500), || {
-        if !RUNNING.load(Ordering::SeqCst) {
+        // Paused or stopped: no ticking (twice a second for nothing while paused); playing again
+        // starts it again.
+        if !RUNNING.load(Ordering::SeqCst) || !with(|m| m.playing).unwrap_or(false) {
             with(|m| m.tick = None);
             return glib::ControlFlow::Break;
         }
-        if with(|m| m.playing).unwrap_or(false) {
+        {
             progress(false);
             // Nobody looks at the position while the window is closed.
             if crate::is_foreground() {
@@ -463,20 +465,24 @@ pub fn state() -> State {
 pub fn watch(owner: &impl glib::prelude::IsA<gtk::Widget>, f: impl Fn(&State) + 'static) {
     use gtk::prelude::*;
     let weak = owner.upcast_ref::<gtk::Widget>().downgrade();
-    WATCHERS.with(|w| w.borrow_mut().push((weak, Rc::new(f))));
+    // The owner keeps `f` (it goes with the owner's screen, release.rs); the list only a weak reference.
+    let f: Rc<dyn Fn(&State)> = Rc::new(f);
+    let f = crate::ui::release::tie(owner, f);
+    WATCHERS.with(|w| w.borrow_mut().push((weak, f)));
 }
 
 fn notify() {
     let s = state();
     let list: Vec<_> = WATCHERS.with(|w| {
         let mut w = w.borrow_mut();
-        w.retain(|(r, _)| r.upgrade().is_some());
-        w.iter().map(|(_, f)| f.clone()).collect()
+        w.retain(|(r, f)| r.upgrade().is_some() && f.strong_count() > 0);
+        w.iter().filter_map(|(_, f)| f.upgrade()).collect()
     });
     for f in list {
         f(&s);
     }
     mpris::update(&s);
+    crate::data::socket::poke();
 }
 
 // ---------------------------------------------------------------- building queues

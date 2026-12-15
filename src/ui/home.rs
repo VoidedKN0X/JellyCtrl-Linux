@@ -59,7 +59,8 @@ fn tab_bar(stack: &adw::ViewStack, tabs: &[(&'static str, &'static str, &'static
     let mut parts: Vec<(&'static str, gtk::Button, gtk::Label)> = vec![];
     for (name, title, icon_name) in tabs {
         let img = gtk::Image::builder().icon_name(*icon_name).pixel_size(20).build();
-        let label = gtk::Label::builder().label(*title).css_classes(["ctrl-tab-label"]).build();
+        // Shrinks (ellipsized) when a long name in large text would make the bar wider than the screen.
+        let label = gtk::Label::builder().label(*title).css_classes(["ctrl-tab-label"]).ellipsize(gtk::pango::EllipsizeMode::End).build();
         let inner = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         inner.set_halign(gtk::Align::Center);
         inner.append(&img);
@@ -156,6 +157,25 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     if let Ok(p) = crate::hook!("JELLYCTRL_PAGE") {
         let w = win.clone();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || crate::ui::open_target(&w, &p));
+    }
+    // JELLYCTRL_TEST_SOAK=<secs> (test builds): every few seconds the next tab or screen, for long runs.
+    #[cfg(feature = "testhooks")]
+    if crate::test_mode() {
+        use crate::ui::soak::Step;
+        use std::rc::Rc;
+        let mut steps: Vec<Step> = vec![];
+        for tab in ["home", "search", "library"] {
+            let s = stack.clone();
+            steps.push((tab, Rc::new(move || s.set_visible_child_name(tab))));
+        }
+        for p in ["item/m003", "library/lib1", "you", "settings", "item/m017", "favorites", "downloads", "home-layout", "menu/m005", "accounts", "item/m040", "library/lib2"] {
+            let (w, s) = (win.clone(), stack.clone());
+            steps.push((p, Rc::new(move || {
+                s.set_visible_child_name("home");
+                crate::ui::open_target(&w, p);
+            })));
+        }
+        crate::ui::soak::start(win.widget(), "JELLYCTRL_TEST_SOAK", "JELLYCTRL_TEST_FONT", steps);
     }
     adw::NavigationPage::builder().title("JellyCtrl").tag("home").child(&overlay).build()
 }

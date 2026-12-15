@@ -331,6 +331,11 @@ fn lyrics_sheet(win: &Window) {
         })
     };
     load.replace(Some(loader.clone()));
+    // The loader holds itself (through `load`): let go when the sheet closes.
+    {
+        let load = load.clone();
+        crate::ui::release::on_close(&stack, move || drop(load.take()));
+    }
     loader(id);
     // Another song: its lyrics.
     super::watch(&stack, move |s: &State| {

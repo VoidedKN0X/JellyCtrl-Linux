@@ -66,7 +66,9 @@ pub fn exe_path() -> String {
 }
 
 pub fn set_foreground(on: bool) {
-    FOREGROUND.store(on, Ordering::SeqCst);
+    if FOREGROUND.swap(on, Ordering::SeqCst) != on {
+        data::socket::poke();
+    }
 }
 
 pub fn is_foreground() -> bool {
@@ -107,6 +109,8 @@ fn main() -> gtk::glib::ExitCode {
         if let Some(display) = gtk::gdk::Display::default() {
             gtk::IconTheme::for_display(&display).add_resource_path("/com/vknxworks/JellyCtrl/icons");
         }
+        #[cfg(feature = "testhooks")]
+        ui::soak::font("JELLYCTRL_TEST_FONT");
         theme::init("/com/vknxworks/JellyCtrl", &theme, p.wallpaper_colour, p.reduce_transparency);
         // Music, a video or downloads keep the sign-in in memory while the app is locked.
         // The download list is read and unfinished downloads continue (also at login, --background).

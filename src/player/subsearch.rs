@@ -207,6 +207,9 @@ pub fn open(win: &Window, item_id: &str, source_id: Option<String>, title: Optio
             }
         });
         render.replace(Some(r));
+        // The render closure holds itself (through `render`): let go when the sheet closes.
+        let render = render.clone();
+        crate::ui::release::on_close(&body, move || drop(render.take()));
     }
     {
         let (win, languages, language, lang_row, search, downloading) = (win.clone(), languages.clone(), language.clone(), lang_row.clone(), search.clone(), downloading.clone());

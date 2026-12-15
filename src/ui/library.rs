@@ -327,6 +327,11 @@ pub fn open_library(win: &Window, id: &str, name: &str, collection_type: Option<
         })
     };
     refill.replace(Some(fill.clone()));
+    // The fill closure holds itself (through `refill`): let go when the screen closes.
+    {
+        let refill = refill.clone();
+        crate::ui::release::on_close(&filter_bar, move || drop(refill.take()));
+    }
     fill();
 
     if tabs.len() > 1 {

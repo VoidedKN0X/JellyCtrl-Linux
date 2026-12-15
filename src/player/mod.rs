@@ -288,6 +288,7 @@ fn open(win: &Window, args: Args) {
         }
     }
     ACTIVE.with(|a| a.replace(Some(p.clone())));
+    crate::data::socket::poke();
     p.wire_engine();
     screen::show(&p);
     p.keep_awake(true);
@@ -1601,6 +1602,7 @@ impl Player {
             }
         });
         screen::hide(self);
+        crate::data::socket::poke();
         crate::data::accounts::media_stopped();
     }
 }

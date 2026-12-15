@@ -176,7 +176,7 @@ fn path() -> PathBuf {
 
 thread_local! {
     static CACHE: RefCell<Option<Prefs>> = const { RefCell::new(None) };
-    static WATCHERS: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, std::rc::Rc<dyn Fn(&Prefs)>)>> = const { RefCell::new(Vec::new()) };
+    static WATCHERS: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, std::rc::Weak<dyn Fn(&Prefs)>)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The settings. (Each thread keeps its own cached copy; the main thread's is the one that changes.)
@@ -209,13 +209,14 @@ pub fn save(p: &Prefs) {
     let list: Vec<_> = WATCHERS
         .try_with(|w| {
             let mut w = w.borrow_mut();
-            w.retain(|(r, _)| r.upgrade().is_some());
-            w.iter().map(|(_, f)| f.clone()).collect()
+            w.retain(|(r, f)| r.upgrade().is_some() && f.strong_count() > 0);
+            w.iter().filter_map(|(_, f)| f.upgrade()).collect()
         })
         .unwrap_or_default();
     for f in list {
         f(p);
     }
+    crate::data::socket::poke();
 }
 
 /// Changes the settings with `f` and saves them.
@@ -230,7 +231,10 @@ pub fn update(f: impl FnOnce(&mut Prefs)) -> Prefs {
 pub fn watch(owner: &impl gtk::prelude::IsA<gtk::Widget>, f: impl Fn(&Prefs) + 'static) {
     use gtk::prelude::*;
     let weak = owner.upcast_ref::<gtk::Widget>().downgrade();
-    WATCHERS.with(|w| w.borrow_mut().push((weak, std::rc::Rc::new(f))));
+    // The owner keeps `f` (it goes with the owner's screen, release.rs); the list only a weak reference.
+    let f: std::rc::Rc<dyn Fn(&Prefs)> = std::rc::Rc::new(f);
+    let f = crate::ui::release::tie(owner, f);
+    WATCHERS.with(|w| w.borrow_mut().push((weak, f)));
 }
 
 #[cfg(test)]

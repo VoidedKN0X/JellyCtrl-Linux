@@ -250,6 +250,11 @@ pub fn open(win: &Window, id: &str) {
         })
     };
     reload.replace(Some(f.clone()));
+    // The reload closure holds itself (through `reload`): let go when the page closes.
+    {
+        let reload = reload.clone();
+        crate::ui::release::on_close(&stack, move || drop(reload.take()));
+    }
     f();
     // Watched and favourite changes made here or anywhere else refresh the page.
     {

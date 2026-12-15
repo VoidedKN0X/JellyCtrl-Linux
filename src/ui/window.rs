@@ -74,6 +74,8 @@ impl Window {
         }
         // While music plays or downloads run, closing the window keeps them going in the background
         // (Android's media and download services).
+        // Closed screens are freed (release.rs).
+        crate::ui::release::watch(&win, &nav);
         win.connect_close_request(|w| {
             if crate::background_busy() {
                 w.set_visible(false);

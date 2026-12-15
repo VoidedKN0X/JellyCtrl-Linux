@@ -89,7 +89,7 @@ thread_local! {
     static JOINED_AT: Cell<i64> = const { Cell::new(0) };
     static CLOCK_GEN: Cell<u64> = const { Cell::new(0) };
     static SCREEN_OPEN: Cell<bool> = const { Cell::new(false) };
-    static WATCHERS: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, Rc<dyn Fn()>)>> = const { RefCell::new(Vec::new()) };
+    static WATCHERS: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, std::rc::Weak<dyn Fn()>)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn wall_ms() -> i64 {
@@ -117,14 +117,17 @@ pub fn set_screen_open(open: bool) {
 pub fn watch(owner: &impl gtk::prelude::IsA<gtk::Widget>, f: impl Fn() + 'static) {
     use gtk::prelude::*;
     let weak = owner.upcast_ref::<gtk::Widget>().downgrade();
-    WATCHERS.with(|w| w.borrow_mut().push((weak, Rc::new(f))));
+    // The owner keeps `f` (it goes with the owner's screen, release.rs); the list only a weak reference.
+    let f: Rc<dyn Fn()> = Rc::new(f);
+    let f = crate::ui::release::tie(owner, f);
+    WATCHERS.with(|w| w.borrow_mut().push((weak, f)));
 }
 
 fn changed() {
     let list: Vec<_> = WATCHERS.with(|w| {
         let mut w = w.borrow_mut();
-        w.retain(|(r, _)| r.upgrade().is_some());
-        w.iter().map(|(_, f)| f.clone()).collect()
+        w.retain(|(r, f)| r.upgrade().is_some() && f.strong_count() > 0);
+        w.iter().filter_map(|(_, f)| f.upgrade()).collect()
     });
     for f in list {
         f();

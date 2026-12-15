@@ -135,7 +135,7 @@ pub fn item_row(
     let strip = gtk::Box::builder().spacing(14).margin_start(GUTTER).margin_end(GUTTER).build();
     let width = row_card_width(items, landscape);
     let mut seen = std::collections::HashSet::new();
-    for it in items {
+    for (n, it) in items.iter().enumerate() {
         if !seen.insert(it.id.clone()) {
             continue;
         }
@@ -146,9 +146,28 @@ pub fn item_row(
             None
         };
         let sub = subtitle_of.and_then(|f| f(it));
-        strip.append(&poster_card(win, client, it, width, landscape, sub, long));
+        // The first few load now; the rest once the row is scrolled near them (as Android's LazyRow).
+        let card = if n < 6 { poster_card(win, client, it, width, landscape, sub, long) } else { images::deferring(|| poster_card(win, client, it, width, landscape, sub, long)) };
+        strip.append(&card);
     }
     let sc = gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&strip).build();
+    {
+        let strip = strip.downgrade();
+        sc.hadjustment().connect_value_changed(move |a| {
+            let Some(strip) = strip.upgrade() else { return };
+            // Cards up to a screen beyond what shows.
+            let until = a.value() + a.page_size() * 2.0;
+            let mut c = strip.first_child();
+            while let Some(card) = c {
+                c = card.next_sibling();
+                let x = card.compute_point(&strip, &gtk::graphene::Point::new(0.0, 0.0)).map(|p| p.x() as f64).unwrap_or(0.0);
+                if x > until {
+                    break;
+                }
+                images::load_pending(&card);
+            }
+        });
+    }
     col.append(&sc);
     Some(col.upcast())
 }
@@ -224,7 +243,12 @@ impl PagedGrid {
         {
             let (cw, store) = (card_width.clone(), store.clone());
             let last = std::cell::Cell::new(0);
-            grid.add_tick_callback(move |g, _| {
+            // On every width change (the scroller's horizontal adjustment is set up with the grid's
+            // width), not a tick callback: that kept the frame clock running (60 wake-ups a second)
+            // for as long as a grid was on screen.
+            let g = grid.downgrade();
+            let fit = move || {
+                let Some(g) = g.upgrade() else { return };
                 let w = g.width();
                 if w > 0 && w != last.get() {
                     last.set(w);
@@ -244,8 +268,15 @@ impl PagedGrid {
                         store.items_changed(0, n, n);
                     }
                 }
-                gtk::glib::ControlFlow::Continue
+            };
+            let fit = Rc::new(fit);
+            let f = fit.clone();
+            // After the allocation that changed it (no resizing from inside one).
+            sc.hadjustment().connect_changed(move |_| {
+                let f = f.clone();
+                gtk::glib::idle_add_local_once(move || f());
             });
+            grid.connect_map(move |_| fit());
         }
         {
             // Holds the grid's state for as long as its widgets live (handlers go when they're disposed).
