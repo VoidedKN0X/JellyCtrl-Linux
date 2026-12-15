@@ -339,6 +339,7 @@ pub fn folder_picker(win: &Window, on_pick: impl Fn(String) + 'static) {
 }
 
 /// Test target: the folder browser on its own (errors on a server you're not admin of).
+#[cfg(feature = "testhooks")]
 pub fn open_folder_picker_test(win: &Window) {
     let w = win.clone();
     folder_picker(win, move |p| w.toast(&p));

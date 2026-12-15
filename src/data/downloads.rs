@@ -481,17 +481,16 @@ fn on_event(ev: Event) {
 }
 
 /// Starts JellyCtrl at login while downloads are unfinished.
-fn set_autostart(on: bool) {
+pub fn set_autostart(on: bool) {
+    let on = on && crate::data::prefs::load().background;
     let dir = gtk::glib::user_config_dir().join("autostart");
     let file = dir.join("com.vknxworks.JellyCtrl.desktop");
     if !on {
         let _ = std::fs::remove_file(file);
         return;
     }
-    if file.exists() {
-        return;
-    }
-    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "jellyctrl".into());
+    // Written again every time, so a stale entry (an old path) is fixed.
+    let exe = crate::exe_path();
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(
         file,

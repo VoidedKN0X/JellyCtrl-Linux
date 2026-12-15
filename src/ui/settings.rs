@@ -144,6 +144,19 @@ fn fill(win: &Window, body: &gtk::Box) {
     }));
     body.append(&g.root);
 
+    let g = Group::new(None);
+    let bg_sub = |on: bool| if on { t("Music and downloads go on with the window closed, and unfinished downloads continue after you sign in to the phone") } else { t("Off: JellyCtrl quits when you close it, stopping music and pausing downloads until you open it") };
+    let bg = widgets::switch_row(t("Run in the background"), Some(bg_sub(s.background)), Some("system-run-symbolic"), s.background, |on| {
+        update(|p| p.background = on);
+        crate::data::downloads::set_autostart(on && crate::data::downloads::busy());
+    });
+    {
+        let r = bg.clone();
+        bg.connect_active_notify(move |row| r.set_subtitle(&gtk::glib::markup_escape_text(bg_sub(row.is_active()))));
+    }
+    g.add(&bg);
+    body.append(&g.root);
+
     let g = Group::new(Some(t("Home screen")));
     let w = win.clone();
     g.add(&widgets::nav_row(t("Rows on Home"), Some(&f("{a0} of {a1} shown. Choose the rows and their order.", &[("a0", &s.home_shown().len()), ("a1", &s.home_rows().len())])), Some("go-home-symbolic"), move || {
@@ -174,6 +187,20 @@ fn fill(win: &Window, body: &gtk::Box) {
         None,
         s.remote_control,
         |v| update(|p| p.remote_control = v),
+    ));
+    g.add(&widgets::switch_row(
+        t("Save playback diagnostics"),
+        Some(t("Keeps technical facts about playback (codecs, buffering, dropped frames, never titles or addresses) in a small file on this phone, to look into a video that stalls")),
+        None,
+        s.playback_diagnostics,
+        |v| {
+            update(|p| p.playback_diagnostics = v);
+            if !v {
+                let p = crate::player::diag::path();
+                let _ = std::fs::remove_file(p.with_extension("log.1"));
+                let _ = std::fs::remove_file(p);
+            }
+        },
     ));
     g.add(&widgets::switch_row(
         t("Audio passthrough"),

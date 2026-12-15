@@ -49,6 +49,29 @@ impl Window {
             .height_request(294)
             .content(&overlay)
             .build();
+        // No text field takes the focus by itself (that pops up the phone's keyboard when a page
+        // or tab opens): only after you touch the window or use its keys.
+        {
+            let touched = std::rc::Rc::new(std::cell::Cell::new(false));
+            let click = gtk::GestureClick::new();
+            click.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let t = touched.clone();
+            click.connect_pressed(move |_, _, _, _| t.set(true));
+            win.add_controller(click);
+            let keys = gtk::EventControllerKey::new();
+            keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let t = touched.clone();
+            keys.connect_key_pressed(move |_, _, _, _| {
+                t.set(true);
+                gtk::glib::Propagation::Proceed
+            });
+            win.add_controller(keys);
+            win.connect_focus_widget_notify(move |w| {
+                if !touched.get() && gtk::prelude::GtkWindowExt::focus(w).is_some_and(|f| f.is::<gtk::Text>()) {
+                    gtk::prelude::GtkWindowExt::set_focus(w, None::<&gtk::Widget>);
+                }
+            });
+        }
         // While music plays or downloads run, closing the window keeps them going in the background
         // (Android's media and download services).
         win.connect_close_request(|w| {
@@ -112,7 +135,9 @@ impl Window {
     /// Shows a main tab ("home", "search", "library"), closing pushed screens.
     pub fn select_tab(&self, name: &str) {
         self.0.nav.pop_to_tag("home");
-        if let Some(s) = self.0.tabs.borrow().as_ref() {
+        // Cloned out first: switching tabs runs handlers that may set the tabs again.
+        let tabs = self.0.tabs.borrow().clone();
+        if let Some(s) = tabs {
             s.set_visible_child_name(name);
         }
     }
@@ -159,7 +184,8 @@ impl Window {
         crate::data::accounts::activate_saved();
         // For testing on a device: JELLYCTRL_SIGNIN="https://demo.jellyfin.org/stable|demo|" signs in
         // (address|user|password) when there's no account yet.
-        if let Some(spec) = std::env::var("JELLYCTRL_SIGNIN").ok().filter(|_| crate::data::accounts::list().is_empty()) {
+        #[cfg(feature = "testhooks")]
+        if let Some(spec) = crate::hook!("JELLYCTRL_SIGNIN").ok().filter(|_| crate::data::accounts::list().is_empty()) {
             let parts: Vec<String> = spec.splitn(3, '|').map(str::to_string).collect();
             if parts.len() == 3 {
                 let w = self.clone();

@@ -95,5 +95,7 @@ pub fn open_target(win: &Window, target: &str) {
         _ => {}
     }
 }
+#[allow(dead_code)] // shared, identical in every Ctrl app
 pub mod blurbar;
+#[cfg(feature = "testhooks")]
 pub mod frametest;

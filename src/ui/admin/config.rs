@@ -7,7 +7,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(feature = "testhooks")]
+use serde_json::json;
 
 use super::{client, json_fields_editor, loader, page, run};
 use crate::i18n::t;
@@ -63,6 +65,7 @@ fn editor(obj: Rc<RefCell<Value>>, save: &gtk::Button) -> gtk::Widget {
 }
 
 /// Test target: the settings editor with fixed sample data (no network), to check the layout.
+#[cfg(feature = "testhooks")]
 pub fn open_sample(win: &Window) {
     let sample = json!({
         "EnableHardwareEncoding": true,

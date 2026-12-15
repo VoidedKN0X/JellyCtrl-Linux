@@ -140,7 +140,7 @@ pub fn show(p: &Rc<Player>) {
         });
     }
     // For checking on a device: JELLYCTRL_PLAYER_SHEET=tracks|options opens that sheet after a moment.
-    if let Ok(which) = std::env::var("JELLYCTRL_PLAYER_SHEET") {
+    if let Ok(which) = crate::hook!("JELLYCTRL_PLAYER_SHEET") {
         let pw = Rc::downgrade(p);
         glib::timeout_add_local_once(std::time::Duration::from_secs(6), move || {
             if let Some(p) = pw.upgrade() {
@@ -222,7 +222,7 @@ fn build(p: &Rc<Player>) -> Ui {
     let center = gtk::Box::builder().spacing(28).halign(gtk::Align::Center).valign(gtk::Align::Center).vexpand(true).build();
     let rew = square("media-seek-backward-symbolic", &f("Back {a0} seconds", &[("a0", &seek_step)]));
     rew.add_css_class("player-big");
-    let play = gtk::Button::builder().icon_name("media-playback-pause-symbolic").css_classes(["player-play"]).valign(gtk::Align::Center).build();
+    let play = gtk::Button::builder().icon_name("media-playback-pause-symbolic").tooltip_text(crate::i18n::t("Play or pause")).css_classes(["player-play"]).valign(gtk::Align::Center).build();
     let fwd = square("media-seek-forward-symbolic", &f("Forward {a0} seconds", &[("a0", &seek_step)]));
     fwd.add_css_class("player-big");
     center.append(&rew);
@@ -885,7 +885,9 @@ fn tracks_sheet(p: &Rc<Player>) {
     let close = {
         let d = d_cell.clone();
         move || {
-            if let Some(d) = d.borrow().as_ref() {
+            // Cloned out first: closing runs handlers that may clear the cell.
+            let dialog = d.borrow().clone();
+            if let Some(d) = dialog {
                 d.close();
             }
         }
@@ -1048,7 +1050,8 @@ fn chapters_sheet(p: &Rc<Player>) {
                     if let Some(p) = pw.upgrade() {
                         p.seek_to_chapter(i);
                     }
-                    if let Some(d) = d.borrow().as_ref() {
+                    let dialog = d.borrow().clone();
+                    if let Some(d) = dialog {
                         d.close();
                     }
                 }) as Box<dyn Fn()>,

@@ -28,7 +28,7 @@ fn label(kind: &str) -> String {
 }
 
 async fn keyring() -> Option<oo7::Keyring> {
-    let kr = oo7::Keyring::new().await.ok()?;
+    let kr = crate::keyring_open().await?;
     let _ = kr.unlock().await;
     Some(kr)
 }

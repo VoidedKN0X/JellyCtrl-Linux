@@ -128,7 +128,7 @@ pub struct Player {
 /// The hardware video decoders may be used (unless JELLYCTRL_HW_DECODE=0). Android's "Hardware
 /// decoding in mpv" is only kept for backups: it was about the mpv player.
 fn hw_decoding_allowed() -> bool {
-    std::env::var("JELLYCTRL_HW_DECODE").map(|v| v != "0").unwrap_or(true)
+    crate::hook!("JELLYCTRL_HW_DECODE").map(|v| v != "0").unwrap_or(true)
 }
 
 /// No progress for this long while it should play: the stream or the pipeline is stuck. The
@@ -249,13 +249,13 @@ fn open(win: &Window, args: Args) {
         slow_windows: Cell::new(0),
     });
     // For checking on a device: JELLYCTRL_MAX_BITRATE=1000000 makes the server convert.
-    if let Some(b) = std::env::var("JELLYCTRL_MAX_BITRATE").ok().and_then(|v| v.parse::<i64>().ok()) {
+    if let Some(b) = crate::hook!("JELLYCTRL_MAX_BITRATE").ok().and_then(|v| v.parse::<i64>().ok()) {
         p.max_bitrate_override.set(Some(b));
     }
     // For checking on a device (test instance only): JELLYCTRL_TEST_SEEKS="8:600000,20:30000" seeks
     // to 600000 ms after 8 s, then to 30000 ms after 20 s.
     if crate::test_mode() {
-        for (secs, ms) in std::env::var("JELLYCTRL_TEST_SEEKS").unwrap_or_default().split(',').filter_map(|s| s.split_once(':')).filter_map(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<i64>().ok()?))) {
+        for (secs, ms) in crate::hook!("JELLYCTRL_TEST_SEEKS").unwrap_or_default().split(',').filter_map(|s| s.split_once(':')).filter_map(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<i64>().ok()?))) {
             let w = Rc::downgrade(&p);
             gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
                 if let Some(p) = w.upgrade().filter(|p| !p.closed.get()) {
@@ -266,7 +266,7 @@ fn open(win: &Window, args: Args) {
         }
         // JELLYCTRL_TEST_HANG=20: after 20 s the engine's thread hangs (as in a decoder that
         // never comes back), for the watchdog to deal with.
-        if let Some(secs) = std::env::var("JELLYCTRL_TEST_HANG").ok().and_then(|v| v.parse::<u64>().ok()) {
+        if let Some(secs) = crate::hook!("JELLYCTRL_TEST_HANG").ok().and_then(|v| v.parse::<u64>().ok()) {
             let w = Rc::downgrade(&p);
             gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
                 if let Some(p) = w.upgrade().filter(|p| !p.closed.get()) {
@@ -277,7 +277,7 @@ fn open(win: &Window, args: Args) {
         }
         // JELLYCTRL_TEST_DIPS="20,40": a buffering dip (down and straight back up, as GStreamer
         // reports a short network hiccup) after 20 s and after 40 s.
-        for secs in std::env::var("JELLYCTRL_TEST_DIPS").unwrap_or_default().split(',').filter_map(|s| s.parse::<u64>().ok()) {
+        for secs in crate::hook!("JELLYCTRL_TEST_DIPS").unwrap_or_default().split(',').filter_map(|s| s.parse::<u64>().ok()) {
             let w = Rc::downgrade(&p);
             gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
                 if let Some(p) = w.upgrade().filter(|p| !p.closed.get()) {
@@ -849,7 +849,7 @@ impl Player {
 
     fn start_engine(&self, mut resolved: Resolved, start_ms: i64) {
         // For checking on a device: JELLYCTRL_TEST_SUB=/path/file.srt side-loads that subtitle file.
-        if let Some(path) = std::env::var("JELLYCTRL_TEST_SUB").ok().filter(|_| resolved.external_subs.is_empty()) {
+        if let Some(path) = crate::hook!("JELLYCTRL_TEST_SUB").ok().filter(|_| resolved.external_subs.is_empty()) {
             let url = gtk::glib::filename_to_uri(&path, None).map(|u| u.to_string()).unwrap_or_default();
             resolved.source.media_streams.push(MediaStream { kind: Some("Subtitle".into()), index: 999, codec: Some("srt".into()), display_title: Some("Test".into()), is_external: true, delivery_method: Some("External".into()), ..Default::default() });
             resolved.external_subs.push(ExternalSub { jellyfin_index: 999, url, codec: Some("srt".into()), language: None, title: Some("Test".into()) });
@@ -888,7 +888,7 @@ impl Player {
             self.segments.replace(vec![]);
         }
         // For checking on a device: JELLYCTRL_TEST_SEGMENT=Intro marks 0:00–1:00 as that segment.
-        if let Ok(kind) = std::env::var("JELLYCTRL_TEST_SEGMENT") {
+        if let Ok(kind) = crate::hook!("JELLYCTRL_TEST_SEGMENT") {
             self.segments.borrow_mut().push(MediaSegment { id: Some("test".into()), item_id: None, kind, start_ticks: 0, end_ticks: ms_to_ticks(60_000) });
         }
         let key = resolved.source.id.clone().unwrap_or(item.id.clone());

@@ -22,6 +22,11 @@ pub fn path() -> PathBuf {
 
 /// Appends one line (`event` and `key=value` pairs), starting a new file when this one is full.
 pub fn log(event: &str, fields: &str) {
+    tracing::debug!("diag: {event} {fields}");
+    // Only when "Save playback diagnostics" is on: no log file by default.
+    if !crate::data::prefs::load().playback_diagnostics {
+        return;
+    }
     let _g = LOCK.lock();
     let p = path();
     if let Some(dir) = p.parent() {
@@ -34,7 +39,6 @@ pub fn log(event: &str, fields: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
         let _ = writeln!(f, "{now} {event} {fields}");
     }
-    tracing::debug!("diag: {event} {fields}");
 }
 
 /// What is about to play: method, container and the chosen streams (no names, no addresses).

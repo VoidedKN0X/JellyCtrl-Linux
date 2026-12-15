@@ -176,6 +176,8 @@ fn css(dark: bool, black: bool) -> (String, Palette) {
     // The fill accent (CtrlColors.Accent): JellyCtrl's teal, or the wallpaper's (Material You's dark primary).
     let accent = if from_system { Tonal::from_seed(seed, true).primary } else { SEED };
     let bg = if black && dark { Rgb(0.0, 0.0, 0.0) } else { t.background };
+    // The page colour under the blur of the floating bars (Haze's backgroundColor).
+    crate::ui::blurbar::set_backdrop(bg.0, bg.1, bg.2);
     // The fixed parts of the Ctrl palette (CtrlColors.BaseDark / BaseLight; "ok" is this port's own).
     let (inactive, error, on_error, warning, ok, progress_fill) = if dark {
         (rgb(0x7A7E87), rgb(0xFB7185), rgb(0x000000), rgb(0xF2C38B), rgb(0x34D399), rgb(0xF4F5F7))

@@ -5,6 +5,12 @@ edition = "2024"
 license = "GPL-3.0-only"
 description = "JellyCtrl for Linux phones: your Jellyfin library, with a player that plays everything (GTK4/libadwaita)"
 
+[features]
+default = []
+# Test and measuring hooks (JELLYCTRL_TEST, JELLYCTRL_TAB/PAGE, sample screens, player fault
+# injection, frame timing…). Off in release builds; never enabled by the release scripts.
+testhooks = []
+
 [dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
 gio = { version = "0.22", features = ["v2_70"] }

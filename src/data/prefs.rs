@@ -68,6 +68,12 @@ pub struct Prefs {
     pub notifications_asked: bool,
     /// You allowed download notifications when asked (or in Settings).
     pub notifications_allowed: bool,
+    /// "Run in the background": music and downloads go on with the window closed, and unfinished
+    /// downloads continue at login (Android's media and download services).
+    pub background: bool,
+    /// "Save playback diagnostics": technical facts about playback in
+    /// ~/.local/state/jellyctrl/playback.log, for looking into a stall. Off unless chosen.
+    pub playback_diagnostics: bool,
 }
 
 impl Default for Prefs {
@@ -102,6 +108,8 @@ impl Default for Prefs {
             hide_recents: false,
             notifications_asked: false,
             notifications_allowed: false,
+            background: true,
+            playback_diagnostics: false,
         }
     }
 }

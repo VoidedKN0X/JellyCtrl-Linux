@@ -131,7 +131,7 @@ pub fn open(win: &Window) {
                 if let Ok(list) = syncplay::list_groups().await {
                     syncplay::reconcile(&list);
                     // For checking on a device: JELLYCTRL_SYNCPLAY_JOIN=1 joins the first group listed.
-                    if std::env::var("JELLYCTRL_SYNCPLAY_JOIN").is_ok() && syncplay::group().is_none() {
+                    if crate::hook!("JELLYCTRL_SYNCPLAY_JOIN").is_ok() && syncplay::group().is_none() {
                         if let Some(g) = list.first() {
                             let _ = syncplay::join(g.group_id.clone()).await;
                         }

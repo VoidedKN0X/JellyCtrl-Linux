@@ -9,7 +9,7 @@ mod libraries;
 mod metadata;
 mod misc;
 mod users;
-#[cfg(debug_assertions)]
+#[cfg(feature = "testhooks")]
 mod samples;
 
 use std::cell::RefCell;
@@ -558,9 +558,11 @@ pub fn open_target(win: &Window, parts: &[&str]) {
             config::open(win, section, t("General"))
         }
         "metadata" => edit_metadata(win, arg),
+        #[cfg(feature = "testhooks")]
         "sample" => config::open_sample(win),
-        #[cfg(debug_assertions)]
+        #[cfg(feature = "testhooks")]
         "sample-dash" | "sample-users" | "sample-user" | "sample-libraries" | "sample-tasks" | "sample-plugins" | "sample-catalog" | "sample-log" | "sample-devices" | "sample-keys" | "sample-activity" | "sample-metadata" => samples::open(win, parts[1]),
+        #[cfg(feature = "testhooks")]
         "folders" => libraries::open_folder_picker_test(win),
         _ => open(win),
     }
