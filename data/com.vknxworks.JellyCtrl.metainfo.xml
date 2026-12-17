@@ -60,6 +60,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.11" date="2026-12-17">
+      <description>
+        <p>Films in some picture sizes (640x480, 854x480, 1920x800 and others) no longer freeze for seconds when you resume or jump to another spot. Messages appear above the tab bar. The app lock is harder to get around: it stays on when its settings file is removed, locks with the phone's screen, and Forgot PIN asks for the phone's password first.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.11</url>
+    </release>
     <release version="1.0.10" date="2026-12-16">
       <description>
         <p>Final review on a real phone: layout and text fixes (labels no longer cut off, in all four languages), lower idle CPU use where found, and screenshots for GNOME Software. Details in the commits.</p>
