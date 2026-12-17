@@ -247,3 +247,5 @@ button.player-skip { padding: 12px 22px; border-radius: 999px; background: var(-
 .player-upnext { padding: 12px; border-radius: 22px; background: alpha(#111215, 0.96); border: 1px solid #1F2025; color: #FFFFFF; }
 .player-error { background: alpha(#000000, 0.92); color: #FFFFFF; }
 row.selected-row label.title { color: var(--ctrl-accent-text); }
+/* Messages above the floating tab bar. */
+toastoverlay.above-bar > toast { margin-bottom: 76px; }

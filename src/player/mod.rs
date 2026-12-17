@@ -6,6 +6,7 @@
 
 pub mod diag;
 pub mod engine;
+mod hwgate;
 pub mod net;
 pub mod profiles;
 pub mod proxy;

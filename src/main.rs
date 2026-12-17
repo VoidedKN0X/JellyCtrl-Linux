@@ -97,11 +97,35 @@ fn main() -> gtk::glib::ExitCode {
         // Quiet by default: warnings and errors only (RUST_LOG=jellyctrl=debug for more).
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()))
         .init();
+    data::guard::harden_process();
+    // The app's own folders are for this user only (0700): what is in them can't be read by other
+    // accounts on the phone, whatever each file's own permissions are.
+    for base in [gtk::glib::user_config_dir(), gtk::glib::user_data_dir(), gtk::glib::user_cache_dir()] {
+        let dir = base.join("jellyctrl");
+        if dir.is_dir() {
+            let _ = data::guard::private_dir(&dir);
+        }
+    }
     let _ = rt::rt();
+    // The app lock's state in the keyring and in the app's files are brought in line, off the start
+    // path (it asks the keyring). A lock that was taken off by deleting a file comes back on.
+    std::thread::spawn(|| {
+        if data::lock::reconcile() {
+            gtk::glib::MainContext::default().invoke(|| {
+                ui::lock::on_foreground();
+            });
+        }
+    });
     let _ = gst::init();
     gio::resources_register_include!("jellyctrl.gresource").expect("bundled resources");
     let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
     app.connect_startup(|app| {
+        // The phone locks its screen or goes to sleep: JellyCtrl locks with it.
+        data::guard::on_screen_lock(|| {
+            if data::lock::enabled() && data::lock::is_open() {
+                ui::lock::lock_now();
+            }
+        });
         let p = data::prefs::load();
         // For checking screens on a device: JELLYCTRL_THEME=light|dark|black overrides the setting.
         let theme = hook!("JELLYCTRL_THEME").unwrap_or(p.theme.clone());
