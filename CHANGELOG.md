@@ -1,0 +1,53 @@
+# Changelog
+
+What changed in each release of JellyCtrl for Linux, newest first. Every release on the [Releases page](https://github.com/VoidedKN0X/JellyCtrl-Linux/releases) has the same notes, with the download and its SHA-256.
+
+This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
+
+## v1.0.11 (2026-12-17)
+
+Films in some picture sizes (640x480, 854x480, 1920x800 and others) no longer freeze for seconds when you resume or jump to another spot. Messages appear above the tab bar. The app lock is harder to get around: it stays on when its settings file is removed, locks with the phone's screen, and Forgot PIN asks for the phone's password first.
+
+## v1.0.10 (2026-12-16)
+
+Final review on a real phone: layout and text fixes (labels no longer cut off, in all four languages), lower idle CPU use where found, and screenshots for GNOME Software. Details in the commits.
+
+## v1.0.9 (2026-12-15)
+
+The floating tab bar sits lower: 12 px above the bottom edge instead of higher up, with lists, mini player, buttons and toasts moved along.
+
+## v1.0.8 (2026-12-15)
+
+Full review: memory leaks fixed, lower idle battery use, smoother scrolling with the Android blur, text grows with the system text size, no keyboard popping up on page open, a "Run in the background" switch where the app can run in the background, translations and dates in your language, and many smaller look and stability fixes.
+
+## v1.0.7 (2026-12-14)
+
+Screens line up with the Android app: content and top bars 20 px from both edges, no doubled top bar padding.
+
+## v1.0.6 (2026-12-14)
+
+High-bitrate films no longer stall and fall back to transcoding: a 30 s network buffer instead of 2 s, dead connections are reconnected at once, and a race that could leave playback paused is fixed. Hardware video decoding is back (about half the CPU and cooler), with an automatic restart in software if it ever gets stuck; transcoding is now the last resort. A privacy-safe playback log (~/.local/state/jellyctrl/playback.log) helps diagnose any future problem.
+
+## v1.0.5 (2026-12-14)
+
+The Ctrl Tonal look of the Android app 0.17: colours from one tone (colour from the system accent by default), floating tab bar, new top bars, Continue hero, cards and switches, new app icon, system fonts. Playback is unchanged from 1.0.4.
+
+## v1.0.4 (2026-12-14)
+
+Resuming or seeking a video no longer loads forever: the phone's hardware video decoders hang on seeks, so video is now decoded in software (smooth up to 4K HEVC 10-bit). A watchdog switches to a transcoded stream if playback ever stops making progress, and shows an error with Try again instead of endless loading.
+
+## v1.0.3 (2026-12-14)
+
+Playing a video that starts at a saved position (resume) no longer freezes the app; closing the player and quitting the app now always work, also right after a video; a second player can open while one is closing; long device addresses wrap.
+
+## v1.0.2 (2026-12-13)
+
+The app could make two encryption keys at once and lose data sealed with the first; background checks could hang the first time they needed the keyring.
+
+## v1.0.1 (2026-12-13)
+
+Background checks could hang the first time they needed the keyring.
+
+## v1.0.0 (2026-12-13)
+
+First release.
