@@ -16,6 +16,7 @@ Part of the Ctrl series by VKNXWorks.
   <img src="data/screenshots/1-home.png" width="200" alt="Home: continue watching and what&#x27;s new">
   <img src="data/screenshots/2-search.png" width="200" alt="Search across films, shows and music">
   <img src="data/screenshots/3-you.png" width="200" alt="Favourites, downloads, casting and watching together">
+  <img src="data/screenshots/4-player.png" width="200" alt="The player with chapters and Skip intro">
 </p>
 
 ## Features
