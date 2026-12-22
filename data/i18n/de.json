@@ -774,5 +774,7 @@
 "{n} subtitles": "{n} Untertitel",
 "{n} track": "{n} Titel",
 "{n} tracks": "{n} Titel",
-"★ {a0}": "★ {a0}"
+"★ {a0}": "★ {a0}",
+"{a0} joined the group": "{a0} ist der Gruppe beigetreten",
+"{a0} left the group": "{a0} hat die Gruppe verlassen"
 }
