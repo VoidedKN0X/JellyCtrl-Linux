@@ -964,11 +964,17 @@ async fn download(entry: &Entry, client: &Client) -> Result<(), Outcome> {
         }
         let resp = req.send().await.map_err(|e| Outcome::Retry(crate::ui::util::humanize(&e.into())))?;
         let code = resp.status().as_u16();
-        if !(200..300).contains(&code) {
-            let msg = f("Server returned {a0}", &[("a0", &code)]);
-            return Err(if code >= 500 || code == 429 { Outcome::Retry(msg) } else { Outcome::Fail(msg) });
-        }
-        let resumed = code == 206 && existing > 0;
+        let resumed = match answer(code, existing) {
+            Answer::Resume => true,
+            Answer::FromStart => false,
+            Answer::StartOver => {
+                // The part can't be continued (it is whole already, or the file changed): from the start.
+                let _ = std::fs::remove_file(&part);
+                return Err(Outcome::Retry(f("Server returned {a0}", &[("a0", &code)])));
+            }
+            Answer::Later => return Err(Outcome::Retry(f("Server returned {a0}", &[("a0", &code)]))),
+            Answer::Refused => return Err(Outcome::Fail(f("Server returned {a0}", &[("a0", &code)]))),
+        };
         let start = if resumed { existing } else { 0 };
         // Conversions have no known length: estimated from the bitrate.
         let total = resp.content_length().map(|l| l as i64 + start).filter(|l| *l > 0).unwrap_or(expected);
@@ -1106,6 +1112,31 @@ async fn flush_progress() {
     }
 }
 
+/// What the server's answer to a download request means, with `existing` bytes of it here already.
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum Answer {
+    /// 206: the rest follows; append to the part.
+    Resume,
+    /// The whole file follows (also when the server ignored our Range): write from the start.
+    FromStart,
+    /// 416 to a Range request: the part is no use; remove it and ask again for the whole file.
+    StartOver,
+    /// Busy or broken for now (5xx, 429): try again after a wait.
+    Later,
+    /// Anything else (not found, not allowed): this download fails.
+    Refused,
+}
+
+fn answer(code: u16, existing: i64) -> Answer {
+    match code {
+        206 if existing > 0 => Answer::Resume,
+        200..=299 => Answer::FromStart,
+        416 if existing > 0 => Answer::StartOver,
+        429 | 500..=599 => Answer::Later,
+        _ => Answer::Refused,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1118,6 +1149,28 @@ mod tests {
             index_number: Some(e),
             user_data: Some(crate::api::models::UserItemData { played, ..Default::default() }),
             ..Default::default()
+        }
+    }
+
+    /// Continuing a download after it was cut off.
+    #[test]
+    fn resume_answers() {
+        // Nothing here yet: the whole file.
+        assert_eq!(answer(200, 0), Answer::FromStart);
+        // Half of it here: the server sends the rest, or ignores the Range and sends it all.
+        assert_eq!(answer(206, 5_000), Answer::Resume);
+        assert_eq!(answer(200, 5_000), Answer::FromStart);
+        // A 206 nobody asked for is the whole file as far as we go.
+        assert_eq!(answer(206, 0), Answer::FromStart);
+        // The part is as long as the file (cut off just before the rename) or the file changed.
+        assert_eq!(answer(416, 5_000), Answer::StartOver);
+        assert_eq!(answer(416, 0), Answer::Refused);
+        // Wait and try again, or give up.
+        for c in [429, 500, 502, 503] {
+            assert_eq!(answer(c, 0), Answer::Later);
+        }
+        for c in [401, 403, 404, 302] {
+            assert_eq!(answer(c, 5_000), Answer::Refused);
         }
     }
 

@@ -54,6 +54,7 @@ pub fn open_target(win: &Window, target: &str) {
         "library" => library::open_library(win, arg, parts.get(2).copied().unwrap_or(""), parts.get(3).copied()),
         "play" if !arg.is_empty() => crate::player::play(win, arg, parts.get(2).and_then(|m| m.parse().ok())),
         "you" => you::open(win),
+        "toast" => win.toast("A message that is long enough to wrap over two lines"),
         "settings" => settings::open(win),
         "home-layout" => home_layout::open(win),
         "backup-save" => backup::save(win),

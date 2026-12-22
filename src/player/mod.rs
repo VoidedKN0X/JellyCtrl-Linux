@@ -363,7 +363,7 @@ impl Player {
         self.changed();
     }
 
-    /// Never an endless spinner. When playback should move on but hasn't for a while (or the
+    /// Never an endless spinner (the decisions are [`stalled`], [`stall_reason`], [`stall_action`]). When playback should move on but hasn't for a while (or the
     /// engine's thread hangs in a seek or state change), it first starts again where it was with
     /// a fresh pipeline and connection (that clears a dead connection or a wedged pipeline without
     /// bothering the server); if it gets stuck again, the server converts it; if that stalls too,
@@ -391,27 +391,14 @@ impl Player {
             e.play();
             return;
         }
-        let limit = if self.playback.borrow().as_ref().is_some_and(|p| p.is_transcoding()) { STALL_TRANSCODE_MS } else { STALL_MS };
-        let stalled = active && (stuck > STUCK_MS || (waiting && idle > limit));
-        if !stalled {
+        let transcoding = self.playback.borrow().as_ref().is_some_and(|p| p.is_transcoding());
+        if !stalled(active, waiting, stuck, idle, transcoding) {
             return;
         }
         let Some(pb) = self.playback.borrow().clone() else { return };
-        let reason = if stuck > STUCK_MS {
-            "engine-busy"
-        } else if st.buffering {
-            "network"
-        } else {
-            "frozen"
-        };
+        let reason = stall_reason(stuck, st.buffering);
         let step = self.recoveries.get();
-        let action = if step == 0 {
-            "restart"
-        } else if !(self.tried_fallback.get() || pb.offline || pb.is_transcoding()) {
-            "transcode"
-        } else {
-            "give-up"
-        };
+        let action = stall_action(step, can_fall_back(self.tried_fallback.get(), pb.offline, pb.is_transcoding()));
         tracing::warn!("player: playback stuck at {} ms ({reason}, engine busy for {stuck} ms, no progress for {idle} ms): {action}", st.position_ms);
         diag::log("watchdog", &format!("reason={reason} action={action} pos={}s busy={stuck}ms no_progress={idle}ms {}", st.position_ms / 1000, e.diag_stats()));
         self.recoveries.set(step + 1);
@@ -1338,7 +1325,7 @@ impl Player {
         if self.loading.get() {
             return;
         }
-        if self.tried_fallback.get() || pb.offline || pb.is_transcoding() {
+        if !can_fall_back(self.tried_fallback.get(), pb.offline, pb.is_transcoding()) {
             if self.error.borrow().is_none() {
                 self.error.replace(Some(message));
                 self.changed();
@@ -1634,9 +1621,84 @@ pub fn chapter_before(starts: &[i64], pos: i64) -> Option<usize> {
     Some(if pos - starts[current] < 3_000 && current > 0 { current - 1 } else { current })
 }
 
+/// Playback stands still: the engine's thread has hung in a seek or state change, or it should be
+/// playing and neither the position nor the buffer moved for longer than the limit (a stream the
+/// server converts gets more time: it has to start converting first).
+fn stalled(active: bool, waiting: bool, stuck_ms: i64, idle_ms: i64, transcoding: bool) -> bool {
+    let limit = if transcoding { STALL_TRANSCODE_MS } else { STALL_MS };
+    active && (stuck_ms > STUCK_MS || (waiting && idle_ms > limit))
+}
+
+/// Why, for the diagnostics log and the choice of decoder: a hung engine, the network (it was
+/// buffering), or a picture that froze.
+fn stall_reason(stuck_ms: i64, buffering: bool) -> &'static str {
+    if stuck_ms > STUCK_MS {
+        "engine-busy"
+    } else if buffering {
+        "network"
+    } else {
+        "frozen"
+    }
+}
+
+/// "The server converts it" is still open: not tried yet, not a download, not converted already.
+fn can_fall_back(tried_fallback: bool, offline: bool, transcoding: bool) -> bool {
+    !(tried_fallback || offline || transcoding)
+}
+
+/// What a stall leads to: the first one starts again where it was; the next lets the server convert
+/// it when that is still open; after that the error screen with "Try again".
+fn stall_action(step: u32, can_fall_back: bool) -> &'static str {
+    if step == 0 {
+        "restart"
+    } else if can_fall_back {
+        "transcode"
+    } else {
+        "give-up"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The chain the README promises: start again, then the server converts it, then the error screen.
+    #[test]
+    fn stall_chain() {
+        // Direct play from the server.
+        assert_eq!(stall_action(0, can_fall_back(false, false, false)), "restart");
+        assert_eq!(stall_action(1, can_fall_back(false, false, false)), "transcode");
+        // The converted stream stalls too (it counts as tried, and is converted already).
+        assert_eq!(stall_action(2, can_fall_back(true, false, true)), "give-up");
+        // A download can't be converted, nor a stream that already is: restart once, then stop.
+        for (offline, transcoding) in [(true, false), (false, true)] {
+            assert_eq!(stall_action(0, can_fall_back(false, offline, transcoding)), "restart");
+            assert_eq!(stall_action(1, can_fall_back(false, offline, transcoding)), "give-up");
+        }
+        // A playback error (not a stall) goes straight to the server's conversion, once.
+        assert!(can_fall_back(false, false, false));
+        assert!(!can_fall_back(true, false, false) && !can_fall_back(false, true, false) && !can_fall_back(false, false, true));
+    }
+
+    #[test]
+    fn when_playback_counts_as_stuck() {
+        // Nothing playing, or an error already on screen: never.
+        assert!(!stalled(false, false, STUCK_MS + 1, STALL_MS + 1, false));
+        // Paused by the user (not waiting): standing still is fine, a hung engine is not.
+        assert!(!stalled(true, false, 0, 10 * STALL_MS, false));
+        assert!(stalled(true, false, STUCK_MS + 1, 0, false));
+        assert!(!stalled(true, false, STUCK_MS, 0, false));
+        // Should be playing: the limit, and the longer one while the server converts.
+        assert!(!stalled(true, true, 0, STALL_MS, false));
+        assert!(stalled(true, true, 0, STALL_MS + 1, false));
+        assert!(STALL_TRANSCODE_MS > STALL_MS);
+        assert!(!stalled(true, true, 0, STALL_MS + 1, true));
+        assert!(stalled(true, true, 0, STALL_TRANSCODE_MS + 1, true));
+        // The reason decides whether the hardware decoder is given up (never for the network).
+        assert_eq!(stall_reason(STUCK_MS + 1, true), "engine-busy");
+        assert_eq!(stall_reason(0, true), "network");
+        assert_eq!(stall_reason(0, false), "frozen");
+    }
 
     #[test]
     fn chapters() {
