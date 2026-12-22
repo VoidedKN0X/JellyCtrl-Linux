@@ -1,6 +1,6 @@
 [package]
 name = "jellyctrl"
-version = "1.0.11"
+version = "1.0.12"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "JellyCtrl for Linux phones: your Jellyfin library, with a player that plays everything (GTK4/libadwaita)"

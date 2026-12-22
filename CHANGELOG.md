@@ -4,6 +4,10 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.12 (2026-12-22)
+
+Tapping the tab you are on scrolls back to the top; messages at the bottom wrap instead of being cut off. A download that was already complete on the phone but not yet finished off no longer fails for good: it starts over.
+
 ## v1.0.11 (2026-12-17)
 
 Films in some picture sizes (640x480, 854x480, 1920x800 and others) no longer freeze for seconds when you resume or jump to another spot. Messages appear above the tab bar. The app lock is harder to get around: it stays on when its settings file is removed, locks with the phone's screen, and Forgot PIN asks for the phone's password first.
