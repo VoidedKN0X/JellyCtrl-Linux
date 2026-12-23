@@ -77,8 +77,8 @@ details.
 key kept in the keyring, and so are the download list and offline positions. **App lock** with
 its own PIN (at least 6 digits, PBKDF2 with 600,000 rounds and a keyring pepper) and optional
 fingerprint unlock through fprintd, wrong-PIN waits that survive restarts, lock again after a
-chosen time, and "Forgot PIN?", which asks for the phone's own password and signs you out here
-before the lock goes off; while locked your sign-ins stay encrypted with the PIN, and music
+chosen time, and "Forgot PIN?", which asks for the phone's own password and erases everything
+JellyCtrl keeps here, the lock last; while locked your sign-ins stay encrypted with the PIN, and music
 and downloads that are already running carry on. Credentials never go over plain HTTP unless you
 chose that server's http:// address after a clear warning, and never to another site.
 Telemetry-free: JellyCtrl only talks to your own server (and, to find servers, a short broadcast

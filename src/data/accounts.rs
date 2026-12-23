@@ -407,15 +407,3 @@ pub fn on_unlocked() {
         activate_saved();
     }
 }
-
-/// "Forgot PIN?": the sealed tokens can't be read any more, so forget every account.
-pub fn forget_all() {
-    with(|s| {
-        s.active = None;
-        s.stored.accounts.clear();
-        s.stored.active = None;
-        s.locked = false;
-        persist(&s.stored);
-    });
-    crate::ui::images::clear_cache();
-}

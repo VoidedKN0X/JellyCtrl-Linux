@@ -700,27 +700,6 @@ fn delete_parts(e: &Entry, keep: Option<&PathBuf>) {
     }
 }
 
-/// Deletes every download, its files and anything queued ("Forgot PIN?").
-pub fn delete_all() {
-    ensure();
-    with(|s| {
-        if let Some((_, h)) = s.current.take() {
-            h.abort();
-        }
-        s.entries.clear();
-        s.pending.clear();
-        s.clients.clear();
-        s.attempts.clear();
-        let _ = std::fs::remove_dir_all(dir());
-        s.index.clear();
-        s.progress.clear();
-        save_index(s);
-        save_progress(s);
-    });
-    set_autostart(false);
-    emit(Event::Changed);
-}
-
 /// Remembers how far a download was watched offline (or that it was finished), to send to the
 /// server once it can be reached.
 pub fn save_offline_progress(item_id: &str, position_ticks: i64, played: bool) {

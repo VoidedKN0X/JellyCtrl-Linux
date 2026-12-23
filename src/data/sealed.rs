@@ -80,10 +80,4 @@ impl Sealed {
         }
         false
     }
-
-    /// Removes the file whatever state it's in ("Forgot PIN?").
-    pub fn clear(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-        self.unreadable = false;
-    }
 }

@@ -462,7 +462,6 @@
 "Remember my audio choices": "Mijn audiokeuzes onthouden",
 "Remember my subtitle choices": "Mijn ondertitelkeuzes onthouden",
 "Remove": "Verwijderen",
-"Remove accounts and reset": "Accounts verwijderen en resetten",
 "Remove folder": "Map verwijderen",
 "Remove folder?": "Map verwijderen?",
 "Remove from favourites": "Uit favorieten halen",
@@ -609,7 +608,6 @@
 "That group no longer exists": "Die groep bestaat niet meer",
 "That isn't a JellyCtrl settings file": "Dat is geen instellingenbestand van JellyCtrl",
 "That settings file was made by a newer JellyCtrl. Update the app first.": "Dat instellingenbestand is gemaakt door een nieuwere JellyCtrl. Werk eerst de app bij.",
-"The PIN can't be recovered, because it encrypts your sign-ins. JellyCtrl will remove every account and server, and delete the downloads and cached pictures kept on this phone. Nothing changes on your Jellyfin server. If your phone has a screen lock, you'll confirm with it first.": "De pincode kan niet worden hersteld, omdat ze je aanmeldingen versleutelt. JellyCtrl verwijdert elk account en elke server, en wist de downloads en de bewaarde afbeeldingen op deze telefoon. Op je Jellyfin-server verandert er niets. Heeft je telefoon een schermvergrendeling, dan bevestig je eerst daarmee.",
 "The PINs didn't match. Start again.": "De pincodes kwamen niet overeen. Begin opnieuw.",
 "The Quick Connect code expired. Start again to get a new one.": "De Quick Connect-code is verlopen. Begin opnieuw om een nieuwe te krijgen.",
 "The big card with what you watched last": "De grote kaart met wat je het laatst bekeek",
@@ -779,6 +777,9 @@
 "{a0} joined the group": "{a0} doet mee met de groep",
 "{a0} left the group": "{a0} heeft de groep verlaten",
 "Couldn't delete everything, so the app lock stays on. Try again.": "Kon niet alles verwijderen, dus de app-vergrendeling blijft aan. Probeer het opnieuw.",
-"At least {a0} digits, different from your phone's PIN. If you forget it, the only way back in is to sign in again, and the downloads on this phone are deleted.": "Minstens {a0} cijfers, anders dan de pincode van je telefoon. Als je ze vergeet, kun je alleen verder door opnieuw in te loggen, en worden de downloads op deze telefoon gewist.",
-"The PIN can't be recovered, because it encrypts your sign-ins. JellyCtrl will remove every account and server, and delete the downloads and cached pictures kept on this phone. Your Jellyfin server isn't told: this phone stays in its list of devices until you remove it there. If your phone has a screen lock, you'll confirm with it first.": "De pincode kan niet worden hersteld, omdat ze je aanmeldingen versleutelt. JellyCtrl verwijdert elk account en elke server, en wist de downloads en de bewaarde afbeeldingen op deze telefoon. Je Jellyfin-server krijgt daar niets van te horen: deze telefoon blijft in de lijst met apparaten staan tot je hem daar verwijdert. Heeft je telefoon een schermvergrendeling, dan bevestig je eerst daarmee."
+"The PIN can't be recovered. The app lock can only go together with everything it protects. On this phone, JellyCtrl erases:\n\n• every account and server\n• the downloads and cached pictures\n• the playback log\n• JellyCtrl's other settings\n\nYour Jellyfin server isn't told: this phone stays in its list of devices until you remove it there. JellyCtrl then starts again, as if it was just installed. You'll confirm with your phone's password first.": "De pincode kan niet worden hersteld. De app-vergrendeling kan alleen weg samen met alles wat ze beschermt. Op deze telefoon wist JellyCtrl:\n\n• elk account en elke server\n• de downloads en bewaarde afbeeldingen\n• het afspeellogboek\n• de andere instellingen van JellyCtrl\n\nJe Jellyfin-server krijgt geen bericht: deze telefoon blijft in de apparatenlijst staan tot je hem daar verwijdert. Daarna start JellyCtrl opnieuw, alsof het net geïnstalleerd is. Je bevestigt eerst met het wachtwoord van je telefoon.",
+"This can't be undone. JellyCtrl starts again, as if it was just installed.": "Dit kan niet ongedaan gemaakt worden. JellyCtrl start opnieuw, alsof het net geïnstalleerd is.",
+"Erase it for good?": "Definitief wissen?",
+"Erase everything": "Alles wissen",
+"At least {a0} digits, different from your phone's PIN. If you forget it, the only way on is to erase everything in JellyCtrl.": "Minstens {a0} cijfers, anders dan de pincode van je telefoon. Vergeet je ze, dan kun je alleen verder door alles in JellyCtrl te wissen."
 }

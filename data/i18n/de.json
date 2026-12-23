@@ -462,7 +462,6 @@
 "Remember my audio choices": "Meine Audioauswahl merken",
 "Remember my subtitle choices": "Meine Untertitelauswahl merken",
 "Remove": "Entfernen",
-"Remove accounts and reset": "Konten entfernen und zurücksetzen",
 "Remove folder": "Ordner entfernen",
 "Remove folder?": "Ordner entfernen?",
 "Remove from favourites": "Aus Favoriten entfernen",
@@ -609,7 +608,6 @@
 "That group no longer exists": "Diese Gruppe gibt es nicht mehr",
 "That isn't a JellyCtrl settings file": "Das ist keine JellyCtrl-Einstellungsdatei",
 "That settings file was made by a newer JellyCtrl. Update the app first.": "Diese Einstellungsdatei stammt von einer neueren JellyCtrl-Version. Aktualisiere zuerst die App.",
-"The PIN can't be recovered, because it encrypts your sign-ins. JellyCtrl will remove every account and server, and delete the downloads and cached pictures kept on this phone. Nothing changes on your Jellyfin server. If your phone has a screen lock, you'll confirm with it first.": "Die PIN kann nicht wiederhergestellt werden, da sie deine Anmeldungen verschlüsselt. JellyCtrl entfernt alle Konten und Server und löscht die Downloads und zwischengespeicherten Bilder auf diesem Handy. Auf deinem Jellyfin-Server ändert sich nichts. Wenn dein Handy eine Displaysperre hat, bestätigst du zuerst damit.",
 "The PINs didn't match. Start again.": "Die PINs stimmen nicht überein. Fang noch einmal an.",
 "The Quick Connect code expired. Start again to get a new one.": "Der Quick-Connect-Code ist abgelaufen. Fang neu an, um einen neuen zu bekommen.",
 "The big card with what you watched last": "Die große Karte mit dem, was du zuletzt geschaut hast",
@@ -779,6 +777,9 @@
 "{a0} joined the group": "{a0} ist der Gruppe beigetreten",
 "{a0} left the group": "{a0} hat die Gruppe verlassen",
 "Couldn't delete everything, so the app lock stays on. Try again.": "Es konnte nicht alles gelöscht werden, deshalb bleibt die App-Sperre an. Versuche es noch einmal.",
-"At least {a0} digits, different from your phone's PIN. If you forget it, the only way back in is to sign in again, and the downloads on this phone are deleted.": "Mindestens {a0} Ziffern, anders als die PIN deines Handys. Wenn du sie vergisst, kommst du nur weiter, indem du dich neu anmeldest, und die Downloads auf diesem Handy werden gelöscht.",
-"The PIN can't be recovered, because it encrypts your sign-ins. JellyCtrl will remove every account and server, and delete the downloads and cached pictures kept on this phone. Your Jellyfin server isn't told: this phone stays in its list of devices until you remove it there. If your phone has a screen lock, you'll confirm with it first.": "Die PIN kann nicht wiederhergestellt werden, da sie deine Anmeldungen verschlüsselt. JellyCtrl entfernt alle Konten und Server und löscht die Downloads und zwischengespeicherten Bilder auf diesem Handy. Dein Jellyfin-Server erfährt davon nichts: Dieses Handy bleibt dort in der Geräteliste, bis du es entfernst. Wenn dein Handy eine Displaysperre hat, bestätigst du zuerst damit."
+"The PIN can't be recovered. The app lock can only go together with everything it protects. On this phone, JellyCtrl erases:\n\n• every account and server\n• the downloads and cached pictures\n• the playback log\n• JellyCtrl's other settings\n\nYour Jellyfin server isn't told: this phone stays in its list of devices until you remove it there. JellyCtrl then starts again, as if it was just installed. You'll confirm with your phone's password first.": "Die PIN lässt sich nicht wiederherstellen. Die App-Sperre kann nur zusammen mit allem verschwinden, was sie schützt. Auf diesem Handy löscht JellyCtrl:\n\n• alle Konten und Server\n• die Downloads und zwischengespeicherten Bilder\n• das Wiedergabeprotokoll\n• die übrigen Einstellungen von JellyCtrl\n\nDein Jellyfin-Server erfährt davon nichts: Dieses Handy bleibt in seiner Geräteliste, bis du es dort entfernst. JellyCtrl startet danach neu, wie frisch installiert. Du bestätigst zuerst mit dem Passwort deines Handys.",
+"This can't be undone. JellyCtrl starts again, as if it was just installed.": "Das lässt sich nicht rückgängig machen. JellyCtrl startet neu, wie frisch installiert.",
+"Erase it for good?": "Endgültig löschen?",
+"Erase everything": "Alles löschen",
+"At least {a0} digits, different from your phone's PIN. If you forget it, the only way on is to erase everything in JellyCtrl.": "Mindestens {a0} Ziffern, anders als die PIN deines Handys. Vergisst du sie, geht es nur weiter, wenn du alles in JellyCtrl löschst."
 }
