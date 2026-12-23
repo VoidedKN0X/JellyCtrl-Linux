@@ -64,6 +64,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.13" date="2026-12-23">
+      <description>
+        <p>"Forgot PIN?" erases the accounts, downloads and pictures before the lock comes off, and finishes at the next start if it was interrupted. Long lists only load the posters near the visible part. Series pages fit the screen at large text, library kinds are in your language, and a title shows when its logo can't be loaded.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.13</url>
+    </release>
     <release version="1.0.12" date="2026-12-22">
       <description>
         <p>Tapping the tab you are on scrolls back to the top; messages at the bottom wrap instead of being cut off. A download that was already complete on the phone but not yet finished off no longer fails for good: it starts over.</p>
