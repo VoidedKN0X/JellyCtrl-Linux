@@ -383,7 +383,7 @@
 "Only enter a code from a device you're holding yourself. Never use a code someone sent you.": "Geef alleen een code in van een toestel dat je zelf vasthoudt. Gebruik nooit een code die iemand je stuurde.",
 "Only enter a code from a device you're holding yourself. Never use a code someone sent you: it would give them full control of your server.": "Geef alleen een code in van een toestel dat je zelf vasthoudt. Gebruik nooit een code die iemand je stuurde: die persoon zou de volledige controle over je server krijgen.",
 "Only forced subtitles": "Alleen geforceerde ondertitels",
-"Only strong biometrics such as your fingerprint, checked by the phone's secure hardware. The PIN is still needed after a restart and every 72 hours.": "Alleen sterke biometrie zoals je vingerafdruk, gecontroleerd door de beveiligde hardware van je telefoon. De pincode blijft nodig na een herstart en om de 72 uur.",
+"Your fingerprint, checked by the phone itself. The PIN is still needed after a restart and every 72 hours.": "Je vingerafdruk, gecontroleerd door de telefoon zelf. De pincode blijft nodig na een herstart en om de 72 uur.",
 "Only when the app restarts": "Alleen wanneer de app opnieuw start",
 "Open Jellyfin on your TV or in a browser with this account and it shows up here.": "Open Jellyfin op je tv of in een browser met dit account en het verschijnt hier.",
 "Open in ArrCtrl": "Openen in ArrCtrl",

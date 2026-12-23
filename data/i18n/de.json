@@ -383,7 +383,7 @@
 "Only enter a code from a device you're holding yourself. Never use a code someone sent you.": "Gib nur einen Code von einem Gerät ein, das du selbst in der Hand hältst. Verwende nie einen Code, den dir jemand geschickt hat.",
 "Only enter a code from a device you're holding yourself. Never use a code someone sent you: it would give them full control of your server.": "Gib nur einen Code von einem Gerät ein, das du selbst in der Hand hältst. Verwende nie einen Code, den dir jemand geschickt hat: Damit hätte diese Person volle Kontrolle über deinen Server.",
 "Only forced subtitles": "Nur erzwungene Untertitel",
-"Only strong biometrics such as your fingerprint, checked by the phone's secure hardware. The PIN is still needed after a restart and every 72 hours.": "Nur starke Biometrie wie dein Fingerabdruck, geprüft von der sicheren Hardware des Handys. Nach einem Neustart und alle 72 Stunden ist weiterhin die PIN nötig.",
+"Your fingerprint, checked by the phone itself. The PIN is still needed after a restart and every 72 hours.": "Dein Fingerabdruck, geprüft vom Handy selbst. Die PIN wird nach einem Neustart und alle 72 Stunden weiterhin gebraucht.",
 "Only when the app restarts": "Nur beim Neustart der App",
 "Open Jellyfin on your TV or in a browser with this account and it shows up here.": "Öffne Jellyfin auf deinem Fernseher oder im Browser mit diesem Konto, dann erscheint es hier.",
 "Open in ArrCtrl": "In ArrCtrl öffnen",

@@ -270,7 +270,7 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
         }));
         let fp = widgets::switch_row(
             t("Unlock with fingerprint"),
-            Some(t("Only strong biometrics such as your fingerprint, checked by the phone's secure hardware. The PIN is still needed after a restart and every 72 hours.")),
+            Some(t("Your fingerprint, checked by the phone itself. The PIN is still needed after a restart and every 72 hours.")),
             Some("auth-fingerprint-symbolic"),
             lock::biometric_enabled(),
             |_| {},
