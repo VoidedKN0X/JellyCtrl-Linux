@@ -4,6 +4,10 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.14 (2026-12-23)
+
+The fingerprint text says what really checks it on a Linux phone.
+
 ## v1.0.13 (2026-12-23)
 
 "Forgot PIN?" erases the accounts, downloads and pictures before the lock comes off, and finishes at the next start if it was interrupted. Long lists only load the posters near the visible part. Series pages fit the screen at large text, library kinds are in your language, and a title shows when its logo can't be loaded.
