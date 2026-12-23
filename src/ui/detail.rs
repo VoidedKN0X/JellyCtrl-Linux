@@ -588,8 +588,9 @@ fn actions_block(win: &Window, c: &Client, d: &Detail, reload: Rc<dyn Fn()>) -> 
         col.append(&pc);
     }
 
-    // Watched, favourite, download, trailer, more.
-    let row = gtk::Box::builder().homogeneous(true).build();
+    // Watched, favourite, download, trailer, more. (Not all as wide as the longest name: at large text
+    // "Herunterladen" made the page wider than the screen.)
+    let row = gtk::Box::builder().spacing(4).build();
     if item.kind() != "Person" {
         let played = Rc::new(Cell::new(item.played()));
         let (w, it, pl) = (win.clone(), item.clone(), played.clone());

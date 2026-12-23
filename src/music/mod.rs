@@ -144,6 +144,7 @@ fn set_running(on: bool) {
 // ---------------------------------------------------------------- the pipeline
 
 fn new_playbin() -> Option<gst::Element> {
+    gst::init().ok()?;
     let pb = gst::ElementFactory::make("playbin").name("jellyctrl-music").build().ok()?;
     // Audio only: no video window, no subtitles.
     let _ = pb.set_property_from_str("flags", "audio+soft-volume");

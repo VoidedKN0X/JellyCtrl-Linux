@@ -146,6 +146,8 @@ fn seek(pb: &gst::Element, speed: f64, ms: i64) {
 impl Engine {
     /// `hw`: the hardware video decoders may be used.
     pub fn new(hw: bool) -> anyhow::Result<Rc<Engine>> {
+        // Set up with the first player, not with the app's first window (16 ms on the phone).
+        gst::init()?;
         set_hw_decoding(hw);
         let playbin = gst::ElementFactory::make("playbin").build()?;
         let sink = gst::ElementFactory::make("gtk4paintablesink").build().map_err(|_| anyhow::anyhow!("gtk4paintablesink"))?;

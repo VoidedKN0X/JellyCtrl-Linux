@@ -116,7 +116,6 @@ fn main() -> gtk::glib::ExitCode {
             });
         }
     });
-    let _ = gst::init();
     gio::resources_register_include!("jellyctrl.gresource").expect("bundled resources");
     let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
     app.connect_startup(|app| {

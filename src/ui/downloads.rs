@@ -261,13 +261,24 @@ fn row(win: &Window, e: &Entry, wifi_only: bool) -> gtk::ListBoxRow {
     r.set_activatable(e.status == Status::Done);
     if e.status == Status::Done {
         let (w, id) = (win.clone(), e.item_id.clone());
-        r.connect_activate(move |_| {
+        let play = std::rc::Rc::new(move || {
             if item.media_type.as_deref() == Some("Audio") {
                 crate::music::play_items(&w, vec![item.clone()], 0, false);
             } else {
                 crate::player::play(&w, &id, None);
             }
         });
+        // A row's "activate" is the Enter key only; a tap comes through the click.
+        let p2 = play.clone();
+        r.connect_activate(move |_| p2());
+        let click = gtk::GestureClick::new();
+        click.connect_released(move |g, n, _, _| {
+            if n == 1 {
+                g.set_state(gtk::EventSequenceState::Claimed);
+                play();
+            }
+        });
+        r.add_controller(click);
     }
     r
 }
