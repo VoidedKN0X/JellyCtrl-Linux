@@ -4,6 +4,10 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.15 (2026-12-23)
+
+"Forgot PIN?" now erases everything JellyCtrl keeps on this phone (accounts, downloads, cached pictures, playback log, settings) and says exactly what goes, as on Android; cut off halfway, it finishes at the next start.
+
 ## v1.0.14 (2026-12-23)
 
 The fingerprint text says what really checks it on a Linux phone.
