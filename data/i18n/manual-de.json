@@ -29,5 +29,8 @@
 "Volume {a0}%": "Lautstärke {a0} %",
 "{a0} fps": "{a0} fps",
 "{a0}%": "{a0} %",
-"{a0}%  ·  {a1} of {a2}": "{a0} %  ·  {a1} von {a2}"
+"{a0}%  ·  {a1} of {a2}": "{a0} %  ·  {a1} von {a2}",
+"Couldn't delete everything, so the app lock stays on. Try again.": "Es konnte nicht alles gelöscht werden, deshalb bleibt die App-Sperre an. Versuche es noch einmal.",
+"At least {a0} digits, different from your phone's PIN. If you forget it, the only way back in is to sign in again, and the downloads on this phone are deleted.": "Mindestens {a0} Ziffern, anders als die PIN deines Handys. Wenn du sie vergisst, kommst du nur weiter, indem du dich neu anmeldest, und die Downloads auf diesem Handy werden gelöscht.",
+"The PIN can't be recovered, because it encrypts your sign-ins. JellyCtrl will remove every account and server, and delete the downloads and cached pictures kept on this phone. Your Jellyfin server isn't told: this phone stays in its list of devices until you remove it there. If your phone has a screen lock, you'll confirm with it first.": "Die PIN kann nicht wiederhergestellt werden, da sie deine Anmeldungen verschlüsselt. JellyCtrl entfernt alle Konten und Server und löscht die Downloads und zwischengespeicherten Bilder auf diesem Handy. Dein Jellyfin-Server erfährt davon nichts: Dieses Handy bleibt dort in der Geräteliste, bis du es entfernst. Wenn dein Handy eine Displaysperre hat, bestätigst du zuerst damit."
 }

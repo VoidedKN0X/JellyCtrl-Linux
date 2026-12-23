@@ -356,7 +356,7 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
     crate::ui::widgets::confirm(
         win,
         t("Forgot your PIN?"),
-        Some(t("The PIN can't be recovered, because it encrypts your sign-ins. JellyCtrl will remove every account and server, and delete the downloads and cached pictures kept on this phone. Nothing changes on your Jellyfin server. If your phone has a screen lock, you'll confirm with it first.")),
+        Some(t("The PIN can't be recovered, because it encrypts your sign-ins. JellyCtrl will remove every account and server, and delete the downloads and cached pictures kept on this phone. Your Jellyfin server isn't told: this phone stays in its list of devices until you remove it there. If your phone has a screen lock, you'll confirm with it first.")),
         t("Remove accounts and reset"),
         true,
         move || {
@@ -367,22 +367,18 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
                     p.set_message(t("Couldn't show the screen lock prompt"), true);
                     return;
                 }
-                forget_everything();
+                if crate::data::reset::begin() {
+                    crate::music::stop();
+                }
+                if !crate::data::reset::run() {
+                    p.set_message(t("Couldn't delete everything, so the app lock stays on. Try again."), true);
+                    return;
+                }
                 SHOWN.with(|s| s.set(false));
                 win.start();
             });
         },
     );
-}
-
-/// "Forgot PIN?": the sealed sign-ins can't be read any more, so forget every account and the
-/// downloads, and start over.
-pub fn forget_everything() {
-    crate::music::stop();
-    crate::data::downloads::delete_all();
-    accounts::forget_all();
-    lock::disable();
-    crate::ui::images::clear_cache();
 }
 
 // ---------------------------------------------------------------- PIN screens
@@ -398,7 +394,7 @@ pub enum Request {
 /// confirm it to turn the lock off. `done` runs after success.
 pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
     let (title, intro) = match req {
-        Request::Enable => (t("Choose an app PIN"), f("At least {a0} digits, different from your phone's PIN.", &[("a0", &lock::PIN_MIN)])),
+        Request::Enable => (t("Choose an app PIN"), f("At least {a0} digits, different from your phone's PIN. If you forget it, the only way back in is to sign in again, and the downloads on this phone are deleted.", &[("a0", &lock::PIN_MIN)])),
         Request::Change => (t("Change app PIN"), f("At least {a0} digits, different from your phone's PIN.", &[("a0", &lock::PIN_MIN)])),
         Request::Disable => (t("Turn off app lock"), t("Enter your app PIN to turn the lock off.").to_string()),
     };

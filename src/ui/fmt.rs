@@ -33,7 +33,8 @@ pub fn bytes(b: i64) -> String {
         v /= 1024.0;
         i += 1;
     }
-    format!("{v:.1} {}", units[i])
+    let s = format!("{v:.1}\u{a0}{}", units[i]);
+    if matches!(crate::i18n::language(), "nl" | "fr" | "de") { s.replace('.', ",") } else { s }
 }
 
 /// Jellyfin's dates ("2024-05-01T20:00:00.0000000Z", sometimes without a zone) as a date-time.
@@ -203,6 +204,6 @@ mod tests {
         assert_eq!(d.year(), 2024);
         assert!(parse_iso("2024-05-01T20:00:00").is_some());
         assert_eq!(clock(3_723_000), "1:02:03");
-        assert_eq!(bytes(1536), "1.5 KB");
+        assert_eq!(bytes(1536), "1.5\u{a0}KB");
     }
 }

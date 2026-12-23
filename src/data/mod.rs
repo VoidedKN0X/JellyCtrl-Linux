@@ -7,6 +7,7 @@ pub mod keys;
 pub mod lock;
 pub mod network;
 pub mod prefs;
+pub mod reset;
 pub mod sealed;
 pub mod remote_target;
 pub mod socket;

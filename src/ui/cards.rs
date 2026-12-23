@@ -203,8 +203,32 @@ impl PagedGrid {
         let store = gtk::gio::ListStore::new::<gtk::glib::BoxedAnyObject>();
         let card_width = Rc::new(std::cell::Cell::new(112));
         let factory = gtk::SignalListItemFactory::new();
+        // GTK builds some 200 cards ahead: only those within a screen of the visible part load their poster.
+        let grid_ref: Rc<std::cell::RefCell<gtk::glib::WeakRef<gtk::GridView>>> = Rc::default();
+        let near: Rc<dyn Fn()> = {
+            let (g, waiting) = (grid_ref.clone(), Rc::new(std::cell::Cell::new(false)));
+            Rc::new(move || {
+                if waiting.replace(true) {
+                    return;
+                }
+                let (g, waiting) = (g.clone(), waiting.clone());
+                gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(40), move || {
+                    waiting.set(false);
+                    let Some(grid) = g.borrow().upgrade() else { return };
+                    let h = grid.height() as f32;
+                    let mut c = grid.first_child();
+                    while let Some(cell) = c {
+                        c = cell.next_sibling();
+                        let Some(b) = cell.compute_bounds(&grid) else { continue };
+                        if b.height() > 0.0 && b.y() + b.height() > -h && b.y() < 2.0 * h {
+                            images::load_pending(&cell);
+                        }
+                    }
+                });
+            })
+        };
         {
-            let (win, cw) = (win.clone(), card_width.clone());
+            let (win, cw, near) = (win.clone(), card_width.clone(), near.clone());
             factory.connect_bind(move |_, li| {
                 let li = li.downcast_ref::<gtk::ListItem>().expect("list item");
                 let Some(item) = li.item().and_then(|o| item_of(&o)) else { return };
@@ -215,7 +239,8 @@ impl PagedGrid {
                 } else {
                     None
                 };
-                let card = poster_card(&win, &client, &item, cw.get(), false, None, long);
+                let card = images::deferring(|| poster_card(&win, &client, &item, cw.get(), false, None, long));
+                near();
                 card.set_halign(gtk::Align::Center);
                 card.set_valign(gtk::Align::Start);
                 li.set_child(Some(&card));
@@ -228,7 +253,13 @@ impl PagedGrid {
         }
         let model = gtk::NoSelection::new(Some(store.clone()));
         let grid = gtk::GridView::builder().model(&model).factory(&factory).min_columns(2).max_columns(3).css_classes(["poster-grid"]).build();
+        grid_ref.borrow().set(Some(&grid));
         let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&grid).build();
+        {
+            let (a, b) = (near.clone(), near);
+            sc.vadjustment().connect_value_changed(move |_| a());
+            sc.vadjustment().connect_changed(move |_| b());
+        }
         let count = gtk::Label::builder().xalign(0.0).css_classes(["card-subtitle", "grid-count"]).visible(false).build();
         let footer = gtk::Label::builder().css_classes(["dim-label"]).visible(false).margin_top(8).margin_bottom(8).build();
         let col = gtk::Box::new(gtk::Orientation::Vertical, 0);

@@ -87,7 +87,7 @@ fn content(win: &Window, views: Vec<Item>) -> gtk::Widget {
             info.set_margin_bottom(16);
             info.set_margin_end(20);
             if let Some(ct) = &v.collection_type {
-                info.append(&widgets::label(ct));
+                info.append(&widgets::label(collection_name(ct)));
             }
             info.append(&gtk::Label::builder().label(v.name()).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-2"]).build());
             info.set_can_target(false);
@@ -195,6 +195,22 @@ fn tabs_for(ct: Option<&str>) -> Vec<LibTab> {
         Some("books") => vec![tab(t("Books"), &["Book", "AudioBook"], "items")],
         Some("photos") | Some("homevideos") | Some("folders") => vec![LibTab { label: t("Folders"), types: vec![], kind: "items", recursive: false }],
         _ => vec![LibTab { label: t("All"), types: vec![], kind: "items", recursive: false }],
+    }
+}
+
+/// What a library holds, in the phone's language ("tvshows" on the server).
+fn collection_name(kind: &str) -> &str {
+    match kind {
+        "movies" => t("Movies"),
+        "tvshows" => t("Shows"),
+        "music" => t("Music"),
+        "musicvideos" => t("Music videos"),
+        "homevideos" => t("Home videos & photos"),
+        "boxsets" => t("Collections"),
+        "books" => t("Books"),
+        "playlists" => t("Playlists"),
+        "livetv" => t("Live TV"),
+        k => k,
     }
 }
 

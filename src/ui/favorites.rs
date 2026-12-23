@@ -37,11 +37,23 @@ pub fn open(win: &Window) {
                 let c = c.clone();
                 async move {
                     let q = ItemQuery { is_favorite: Some(true), include_item_types: types, recursive: true, ..Default::default() };
-                    (label, c.items(&q, 0, 60).await.map(|r| r.items).unwrap_or_default())
+                    (label, c.items(&q, 0, 60).await.map(|r| r.items))
                 }
             });
-            let all: Vec<(&'static str, Vec<Item>)> = futures_util::future::join_all(futs).await;
-            anyhow::Ok(all.into_iter().filter(|(_, v)| !v.is_empty()).collect::<Vec<_>>())
+            let mut found = vec![];
+            let mut failed = None;
+            for (label, r) in futures_util::future::join_all(futs).await {
+                match r {
+                    Ok(v) if v.is_empty() => {}
+                    Ok(v) => found.push((label, v)),
+                    Err(e) => failed = Some(e),
+                }
+            }
+            // "No favourites yet" only when the server said so.
+            match failed {
+                Some(e) if found.is_empty() => Err(e),
+                _ => anyhow::Ok(found),
+            }
         },
         move |groups: Vec<(&'static str, Vec<Item>)>| {
             if groups.is_empty() {

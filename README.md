@@ -77,7 +77,8 @@ details.
 key kept in the keyring, and so are the download list and offline positions. **App lock** with
 its own PIN (at least 6 digits, PBKDF2 with 600,000 rounds and a keyring pepper) and optional
 fingerprint unlock through fprintd, wrong-PIN waits that survive restarts, lock again after a
-chosen time, and "Forgot PIN?"; while locked your sign-ins stay encrypted with the PIN, and music
+chosen time, and "Forgot PIN?", which asks for the phone's own password and signs you out here
+before the lock goes off; while locked your sign-ins stay encrypted with the PIN, and music
 and downloads that are already running carry on. Credentials never go over plain HTTP unless you
 chose that server's http:// address after a clear warning, and never to another site.
 Telemetry-free: JellyCtrl only talks to your own server (and, to find servers, a short broadcast
@@ -101,8 +102,7 @@ hardware decoder is used whenever it works, software decoding when it doesn't; t
 for backups), and audio passthrough (the phone has no HDMI or S/PDIF output; the setting is kept for backups).
 Download progress shows as a notification text that updates, as Phosh has no progress
 notifications. "Colour from wallpaper" uses the accent colour you pick in Phosh's settings, as
-Phosh has no colours taken from the wallpaper itself. "Forgot PIN?" asks for your fingerprint first when one is enrolled, as Phosh
-offers apps no way to ask for the phone's own screen lock.
+Phosh has no colours taken from the wallpaper itself.
 
 ## Install on your phone (postmarketOS / Alpine, aarch64)
 

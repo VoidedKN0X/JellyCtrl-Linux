@@ -433,12 +433,7 @@ fn hero(win: &Window, c: &Client, item: &Item) -> gtk::Widget {
     }
     let logo = if item.kind() == "Episode" { None } else { c.logo_image(item, 800) };
     match logo {
-        Some(u) => {
-            let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).halign(gtk::Align::Start).build();
-            pic.set_size_request(250, 88);
-            images::load(&pic, &u);
-            info.append(&pic);
-        }
+        Some(u) => info.append(&images::logo(&u, item.name(), 250, 88, 3)),
         None => info.append(&gtk::Label::builder().label(item.name()).xalign(0.0).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).build()),
     }
     let mut parts = vec![];
@@ -509,7 +504,7 @@ fn round_action(icon: &str, label: &str, active: bool, on: impl Fn(&gtk::Button)
         b.add_css_class("active");
     }
     b.connect_clicked(on);
-    let l = gtk::Label::builder().label(label).css_classes(["caption", "dim-label"]).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(10).build();
+    let l = gtk::Label::builder().label(label).css_classes(["caption", "dim-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(10).build();
     col.append(&b);
     col.append(&l);
     col.set_hexpand(true);
@@ -976,7 +971,7 @@ pub fn episode_row(win: &Window, c: &Client, ep: &Item) -> gtk::Widget {
     col.append(&top);
     let meta: Vec<String> = [fmt::time_left(ep).or_else(|| fmt::runtime(ep.run_time_ticks)), air_date(ep)].into_iter().flatten().collect();
     if !meta.is_empty() {
-        col.append(&gtk::Label::builder().label(meta.join(" · ").to_uppercase()).xalign(0.0).css_classes(["card-subtitle"]).build());
+        col.append(&gtk::Label::builder().label(meta.join(" · ").to_uppercase()).xalign(0.0).wrap(true).css_classes(["card-subtitle"]).build());
     }
     if let Some(o) = &ep.overview {
         col.append(&gtk::Label::builder().label(strip_html(o)).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build());

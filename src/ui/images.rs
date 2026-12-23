@@ -154,6 +154,27 @@ pub fn load(pic: &gtk::Picture, url: &str) {
     });
 }
 
+/// A film's or show's logo, or its name in words when the logo can't be loaded.
+pub fn logo(url: &str, name: &str, width: i32, height: i32, lines: i32) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).halign(gtk::Align::Start).alternative_text(name).build();
+    pic.set_size_request(width, height);
+    let title = gtk::Label::builder().label(name).xalign(0.0).wrap(true).lines(lines).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).visible(false).build();
+    let weak = title.downgrade();
+    pic.connect_css_classes_notify(move |p| {
+        if p.has_css_class("art-failed") {
+            p.set_visible(false);
+            if let Some(l) = weak.upgrade() {
+                l.set_visible(true);
+            }
+        }
+    });
+    load(&pic, url);
+    b.append(&pic);
+    b.append(&title);
+    b
+}
+
 /// Artwork of a fixed size: the picture over a plain placeholder with the item's name (ArtImage).
 pub fn art(url: Option<&str>, width: i32, height: i32, placeholder: Option<&str>, css: &str) -> gtk::Overlay {
     let o = gtk::Overlay::builder().css_classes(["art", css]).overflow(gtk::Overflow::Hidden).build();

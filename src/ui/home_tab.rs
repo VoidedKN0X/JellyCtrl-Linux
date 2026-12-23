@@ -295,12 +295,7 @@ fn featured(win: &Window, client: &Client, items: &[Item]) -> gtk::Widget {
         lab.add_css_class("accent-text");
         info.append(&lab);
         match client.logo_image(item, 800) {
-            Some(logo) => {
-                let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).halign(gtk::Align::Start).height_request(80).build();
-                pic.set_size_request(240, 80);
-                crate::ui::images::load(&pic, &logo);
-                info.append(&pic);
-            }
+            Some(logo) => info.append(&crate::ui::images::logo(&logo, item.name(), 240, 80, 2)),
             None => {
                 info.append(&gtk::Label::builder().label(item.name()).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).build());
             }
@@ -314,7 +309,7 @@ fn featured(win: &Window, client: &Client, items: &[Item]) -> gtk::Widget {
         .flatten()
         .collect();
         if !meta.is_empty() {
-            info.append(&gtk::Label::builder().label(meta.join("  ·  ")).xalign(0.0).css_classes(["mono", "dim-label"]).build());
+            info.append(&gtk::Label::builder().label(meta.join("  ·  ")).xalign(0.0).wrap(true).css_classes(["mono", "dim-label"]).build());
         }
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         let (w, it) = (win.clone(), item.clone());
