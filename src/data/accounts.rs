@@ -103,17 +103,8 @@ fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(s)
 }
 
-fn persist(st: &Stored) {
-    let p = path();
-    if let Some(d) = p.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    if let Ok(j) = serde_json::to_vec_pretty(st) {
-        let tmp = p.with_extension("json.tmp");
-        if std::fs::write(&tmp, j).is_ok() {
-            let _ = std::fs::rename(&tmp, &p);
-        }
-    }
+fn persist(st: &Stored) -> bool {
+    serde_json::to_vec_pretty(st).is_ok_and(|j| crate::data::guard::write_private(&path(), &j).is_ok())
 }
 
 pub fn set_media_busy(f: fn() -> bool) {
@@ -179,9 +170,37 @@ pub fn require() -> anyhow::Result<Client> {
     anyhow::bail!("{}", t("Not signed in"))
 }
 
-/// The token of `acc`, or None while it's sealed and the app is locked.
+/// The keyring didn't answer when a sign-in was read last: that isn't signed out.
+static SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn silent() -> bool {
+    SILENT.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// The key to the saved sign-ins. False: the keyring doesn't answer.
+pub fn ask_keyring() -> bool {
+    let ok = keys::get(keys::CREDENTIALS, false).is_ok();
+    SILENT.store(!ok, std::sync::atomic::Ordering::SeqCst);
+    ok
+}
+
+/// [ask_keyring], waited for a moment only: before the first screen. The question itself goes on (a
+/// locked keyring may be showing its password prompt), and [ask_keyring] has its answer later.
+pub fn ask_keyring_first() -> bool {
+    SILENT.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(ask_keyring());
+    });
+    rx.recv_timeout(std::time::Duration::from_millis(1500)).unwrap_or(false)
+}
+
+/// The token of `acc`, or None while it's sealed and the app is locked, or while the keyring
+/// doesn't answer ([silent]).
 fn token_of(acc: &Account, active: Option<&Session>) -> Option<String> {
-    let plain = keys::decrypt_secret(&acc.token_enc);
+    let read = keys::decrypt_secret(&acc.token_enc);
+    SILENT.store(read.is_err(), std::sync::atomic::Ordering::SeqCst);
+    let plain = read.ok().flatten().unwrap_or_default();
     if plain.is_empty() {
         return None;
     }
@@ -332,7 +351,8 @@ pub fn seal_unsealed() {
     with(|s| {
         let mut changed = false;
         for a in s.stored.accounts.iter_mut() {
-            let plain = keys::decrypt_secret(&a.token_enc);
+            // (Not readable now: at the next unlock.)
+            let Ok(Some(plain)) = keys::decrypt_secret(&a.token_enc) else { continue };
             if plain.is_empty() || lock::is_sealed(&plain) {
                 continue;
             }
@@ -354,31 +374,38 @@ pub fn seal_unsealed() {
     });
 }
 
-/// The lock was turned on (`seal`) or is being turned off: every token re-encrypted.
-pub fn reencrypt_tokens(seal: bool) {
+/// The lock was turned on (`seal`) or is being turned off: every token encrypted anew, all of them in
+/// one write or none. False: one can't be read or encrypted now, and nothing changed. (A token whose
+/// key is gone for good stays as it is: nothing can open it, with the lock or without.)
+#[must_use]
+pub fn reencrypt_tokens(seal: bool) -> bool {
     let active = with(|s| s.active.clone());
-    let list = list();
-    let updated: Vec<Account> = list
-        .into_iter()
-        .map(|mut a| {
-            if let Some(token) = token_of(&a, active.as_ref()) {
-                let enc = if seal { store_token(&token) } else { keys::encrypt_secret(&token) };
-                if let Ok(e) = enc {
-                    a.token_enc = e;
-                }
+    let mut updated = list();
+    for a in updated.iter_mut() {
+        let Some(token) = token_of(a, active.as_ref()) else {
+            match keys::decrypt_secret(&a.token_enc) {
+                Ok(p) if !lock::is_sealed(p.as_deref().unwrap_or_default()) => continue,
+                _ => return false,
             }
-            a
-        })
-        .collect();
+        };
+        match if seal { store_token(&token) } else { keys::encrypt_secret(&token) } {
+            Ok(e) => a.token_enc = e,
+            Err(_) => return false,
+        }
+    }
     with(|s| {
-        s.stored.accounts = updated;
-        persist(&s.stored);
+        let before = std::mem::replace(&mut s.stored.accounts, updated);
+        if !persist(&s.stored) {
+            s.stored.accounts = before;
+            return false;
+        }
         if let Some(cur) = s.active.as_mut() {
             if let Some(a) = s.stored.accounts.iter().find(|a| a.key() == cur.account.key()) {
                 cur.account = a.clone();
             }
         }
-    });
+        true
+    })
 }
 
 /// Locked: forget the session and its token until the next unlock, unless media still needs it.

@@ -2,6 +2,7 @@
 //! The one window: a navigation stack (tabs at the bottom, pushed screens on top), toasts, the
 //! sign-in flow when there's no account yet, and the app lock watching when you leave and come back.
 
+use crate::i18n::t;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -200,7 +201,11 @@ impl Window {
             crate::ui::lock::lock_screen(self);
             return;
         }
-        crate::data::accounts::activate_saved();
+        // The first screen waits for the keyring for a moment only: one that doesn't answer is no sign-out,
+        // and `show_main` says so.
+        if crate::data::accounts::list().is_empty() || crate::data::accounts::ask_keyring_first() {
+            crate::data::accounts::activate_saved();
+        }
         // For testing on a device: JELLYCTRL_SIGNIN="https://demo.jellyfin.org/stable|demo|" signs in
         // (address|user|password) when there's no account yet.
         #[cfg(feature = "testhooks")]
@@ -241,6 +246,33 @@ impl Window {
         }
     }
 
+    /// Asks the keyring again until it answers, then goes on as at the start.
+    fn wait_for_keyring(&self) {
+        thread_local! {
+            static ASKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+        if ASKING.with(|a| a.replace(true)) {
+            return;
+        }
+        let w = self.clone();
+        crate::rt::spawn_local(async move {
+            loop {
+                gtk::glib::timeout_future_seconds(3).await;
+                let answers = crate::rt::run(async { tokio::task::spawn_blocking(crate::data::accounts::ask_keyring).await.unwrap_or(false) }).await;
+                // (The lock screen came over it: unlocking goes on from there.)
+                let mine = w.0.nav.visible_page().and_then(|p| p.tag()).is_some_and(|t| t == "waiting");
+                if answers || !mine {
+                    ASKING.with(|a| a.set(false));
+                    if answers && mine {
+                        crate::data::accounts::activate_saved();
+                        w.show_main();
+                    }
+                    return;
+                }
+            }
+        });
+    }
+
     /// The home screen for the account in use, or the sign-in flow.
     pub fn show_main(&self) {
         let session = crate::data::accounts::active();
@@ -248,10 +280,26 @@ impl Window {
         self.set_tabs(None);
         match session {
             Some(_) => self.0.nav.replace(&[crate::ui::home::page(self)]),
+            None if crate::data::accounts::silent() && !crate::data::accounts::list().is_empty() => {
+                self.0.nav.replace(&[waiting()]);
+                self.wait_for_keyring();
+            }
             None => self.0.nav.replace(&[crate::ui::signin::page(self, false)]),
         }
         crate::data::accounts::changed();
     }
+}
+
+/// The keyring doesn't answer, so the saved sign-ins can't be read: never the sign-in screen.
+fn waiting() -> adw::NavigationPage {
+    let s = crate::ui::widgets::empty_with_button(
+        "system-lock-screen-symbolic",
+        t("Your sign-in can't be read now"),
+        Some(t("This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: JellyCtrl goes on by itself when the keyring answers.")),
+        t("Try again"),
+        crate::data::guard::ask_again,
+    );
+    adw::NavigationPage::builder().title("JellyCtrl").tag("waiting").child(&s).build()
 }
 
 fn blank() -> adw::NavigationPage {

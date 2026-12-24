@@ -351,8 +351,25 @@ fn save_progress(s: &State) {
     }
 }
 
-fn load(s: &mut State) {
-    match s.index.read() {
+/// Saves what couldn't be saved before. True: it still couldn't.
+fn save_again() -> bool {
+    if !with(|s| s.index.unsaved() || s.progress.unsaved()) {
+        return false;
+    }
+    let _ = crate::data::keys::get(crate::data::keys::DATA, false);
+    with(|s| {
+        if s.index.unsaved() {
+            save_index(s);
+        }
+        if s.progress.unsaved() {
+            save_progress(s);
+        }
+        s.index.unsaved() || s.progress.unsaved()
+    })
+}
+
+fn load(s: &mut State, key: &Result<Option<[u8; 32]>, ()>) {
+    match s.index.read(key) {
         Read::Ok(b) => {
             let saved: Vec<Entry> = serde_json::from_slice(&b).unwrap_or_default();
             // Anything that was mid-download when the app stopped is queued again.
@@ -368,8 +385,15 @@ fn load(s: &mut State) {
         }
         Read::Missing | Read::Unreadable => s.entries.clear(),
     }
-    match s.progress.read() {
-        Read::Ok(b) => s.pending = serde_json::from_slice(&b).unwrap_or_default(),
+    match s.progress.read(key) {
+        Read::Ok(b) => {
+            // Positions from while the file couldn't be read come on top of what it holds.
+            let new = std::mem::take(&mut s.pending);
+            s.pending = serde_json::from_slice(&b).unwrap_or_default();
+            s.pending.retain(|x: &PendingProgress| !new.iter().any(|n| n.account_key == x.account_key && n.item_id == x.item_id));
+            s.pending.extend(new);
+        }
+        Read::Unreadable if s.progress.silent => {}
         _ => s.pending.clear(),
     }
     s.loaded = true;
@@ -400,7 +424,7 @@ pub fn start() {
         }
     });
     crate::rt::rt().spawn(async {
-        tokio::task::spawn_blocking(|| with(load)).await.ok();
+        reload().await;
         emit(Event::Changed);
         worker().await;
     });
@@ -528,18 +552,26 @@ pub fn unreadable() -> bool {
 
 /// "Try again": reads the files once more.
 pub async fn retry_unreadable() {
-    crate::rt::run(async {
-        tokio::task::spawn_blocking(|| with(load)).await.ok();
-    })
-    .await;
+    crate::rt::run(reload()).await;
     emit(Event::Changed);
     wake();
+}
+
+/// Reads the files (again). The keyring is asked before the state is held: that can take a while.
+async fn reload() {
+    tokio::task::spawn_blocking(|| {
+        let key = crate::data::keys::get(crate::data::keys::DATA, false);
+        with(|s| load(s, &key));
+    })
+    .await
+    .ok();
 }
 
 /// "Start empty": the files that can't be opened are renamed (kept), the lists start empty.
 pub async fn start_empty() {
     crate::rt::run(async {
         tokio::task::spawn_blocking(|| {
+            let key = crate::data::keys::get(crate::data::keys::DATA, false);
             with(|s| {
                 if s.index.unreadable {
                     s.index.set_aside();
@@ -547,7 +579,7 @@ pub async fn start_empty() {
                 if s.progress.unreadable {
                     s.progress.set_aside();
                 }
-                load(s);
+                load(s, &key);
             })
         })
         .await
@@ -810,6 +842,13 @@ async fn worker() {
     let notify = WAKE.get_or_init(tokio::sync::Notify::new);
     let mut was_busy = false;
     loop {
+        // The lists couldn't be read because the keyring didn't answer: read again, not taken for empty.
+        while with(|s| s.index.silent || s.progress.silent) {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            reload().await;
+            emit(Event::Changed);
+        }
+        let unsaved = tokio::task::spawn_blocking(save_again).await.unwrap_or(false);
         // Offline positions first: they're small.
         flush_progress().await;
         let next = with(|s| {
@@ -835,6 +874,8 @@ async fn worker() {
                 match client_for_key(&entry.account_key) {
                     // JellyCtrl restarted with the app lock on: the sign-in stays sealed until you unlock.
                     None if lock::enabled() && !lock::is_open() => {}
+                    // The keyring doesn't answer: later.
+                    None if accounts::silent() => {}
                     None => {
                         fail(&entry, t("Account token unavailable").into());
                         continue;
@@ -851,7 +892,7 @@ async fn worker() {
             with(|s| s.clients.clear());
             emit(Event::Idle);
         }
-        let _ = tokio::time::timeout(Duration::from_secs(if any_queued { 20 } else { 120 }), notify.notified()).await;
+        let _ = tokio::time::timeout(Duration::from_secs(if any_queued || unsaved { 20 } else { 120 }), notify.notified()).await;
     }
 }
 

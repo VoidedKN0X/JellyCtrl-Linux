@@ -1,4 +1,9 @@
 {
+"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Was dieses Telefon zum Prüfen deiner PIN aufbewahrt hat, ist weg, daher kann keine PIN mehr geprüft werden. Deine PIN ist nicht falsch. Mit „PIN vergessen?“ fängst du neu an.",
+"This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher konnte die PIN nicht geprüft werden. Versuche es erneut.",
+"This phone's keyring didn't answer, so the lock is still on. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher ist die Sperre noch an. Versuche es erneut.",
+"Your sign-in can't be read now": "Deine Anmeldung kann gerade nicht gelesen werden",
+"This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: JellyCtrl goes on by itself when the keyring answers.": "Der Schlüsselbund dieses Telefons antwortet nicht, und er verwahrt deine Anmeldung. Du bist nicht abgemeldet: JellyCtrl macht von selbst weiter, sobald der Schlüsselbund antwortet.",
 "GOOGLE-FREE · TELEMETRY-FREE · AARCH64": "GOOGLE-FREI · OHNE TELEMETRIE · AARCH64",
 "  (this app)": "  (diese App)",
 ", external file": ", externe Datei",

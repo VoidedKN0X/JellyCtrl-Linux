@@ -219,6 +219,20 @@ fn lockout_text(ms: i64) -> String {
     f("Too many tries. Try again in {a0} s", &[("a0", &((ms + 999) / 1000))])
 }
 
+/// Why the PIN didn't open the lock.
+fn refused(r: lock::PinResult) -> String {
+    let left = lock::lockout_remaining();
+    if left > 0 {
+        lockout_text(left)
+    } else if r == lock::PinResult::NoKeyring {
+        t("This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.").into()
+    } else if r == lock::PinResult::KeyGone {
+        t("What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.").into()
+    } else {
+        t("Wrong PIN").into()
+    }
+}
+
 /// Shows the wait (true while one runs) or the normal message again.
 fn lockout_tick(p: &Pad, normal: &Rc<dyn Fn() -> String>) -> bool {
     let left = lock::lockout_remaining();
@@ -300,8 +314,7 @@ pub fn lock_screen(win: &Window) {
                 if r == lock::PinResult::Ok {
                     unlocked(&win);
                 } else {
-                    let left = lock::lockout_remaining();
-                    p.set_message(&if left > 0 { lockout_text(left) } else { t("Wrong PIN").into() }, true);
+                    p.set_message(&refused(r), true);
                     p.shake();
                 }
             });
@@ -468,8 +481,7 @@ pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
                         let r = rt::run(async move { tokio::task::spawn_blocking(move || lock::unlock_with_pin(&e)).await.unwrap_or(lock::PinResult::Wrong) }).await;
                         busy.set(false);
                         if r != lock::PinResult::Ok {
-                            let left = lock::lockout_remaining();
-                            wrong(&if left > 0 { lockout_text(left) } else { t("Wrong PIN").into() });
+                            wrong(&refused(r));
                             return;
                         }
                         p.pin.borrow_mut().clear();
@@ -477,8 +489,10 @@ pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
                         p.confirm.set_visible(false);
                         if req == Request::Disable {
                             // Sign-ins go back to keyring-only encryption, then every lock key is forgotten.
-                            accounts::reencrypt_tokens(false);
-                            lock::disable();
+                            if !rt::run(async { tokio::task::spawn_blocking(|| accounts::reencrypt_tokens(false) && lock::disable()).await.unwrap_or(false) }).await {
+                                wrong(t("This phone's keyring didn't answer, so the lock is still on. Try again."));
+                                return;
+                            }
                             win.pop();
                             done();
                         } else {
@@ -519,7 +533,8 @@ pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
                             return;
                         }
                         if req == Request::Enable {
-                            accounts::reencrypt_tokens(true);
+                            // (What couldn't be sealed now is sealed at the next unlock.)
+                            let _ = accounts::reencrypt_tokens(true);
                         }
                         win.pop();
                         done();
