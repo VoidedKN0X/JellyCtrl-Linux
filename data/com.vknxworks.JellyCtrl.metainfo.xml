@@ -5,21 +5,54 @@
   <project_license>GPL-3.0-only</project_license>
   <name>JellyCtrl</name>
   <summary>Movies, shows, music and Live TV from your Jellyfin server</summary>
+  <summary xml:lang="nl">Films, series, muziek en live-tv van je Jellyfin-server</summary>
+  <summary xml:lang="fr">Films, séries, musique et TV en direct de votre serveur Jellyfin</summary>
+  <summary xml:lang="de">Filme, Serien, Musik und Live-TV von deinem Jellyfin-Server</summary>
   <developer id="com.vknxworks">
     <name>VKNXWorks</name>
   </developer>
   <description>
     <p>JellyCtrl is the app for your Jellyfin server: watch movies and shows, listen to music, watch Live TV and manage your server. It is the Linux version of JellyCtrl for Android, with GStreamer as the player.</p>
+    <p xml:lang="nl">JellyCtrl is de app voor je Jellyfin-server: kijk films en series, luister naar muziek, kijk live-tv en beheer je server. Het is de Linux-versie van JellyCtrl voor Android, met GStreamer als speler.</p>
+    <p xml:lang="fr">JellyCtrl est l'app de votre serveur Jellyfin : regardez films et séries, écoutez de la musique, regardez la TV en direct et gérez votre serveur. C'est la version Linux de JellyCtrl pour Android, avec GStreamer comme lecteur.</p>
+    <p xml:lang="de">JellyCtrl ist die App für deinen Jellyfin-Server: Sieh Filme und Serien, höre Musik, sieh Live-TV und verwalte deinen Server. Es ist die Linux-Version von JellyCtrl für Android, mit GStreamer als Player.</p>
     <p>Written natively in Rust with GTK 4 and libadwaita for postmarketOS and other Linux phones with Phosh: no Android runtime, no emulation, no web view.</p>
+    <p xml:lang="nl">Rechtstreeks in Rust geschreven met GTK 4 en libadwaita, voor postmarketOS en andere Linux-telefoons met Phosh: geen Android-runtime, geen emulatie, geen webweergave.</p>
+    <p xml:lang="fr">Écrit nativement en Rust avec GTK 4 et libadwaita pour postmarketOS et les autres téléphones Linux avec Phosh : ni environnement Android, ni émulation, ni vue web.</p>
+    <p xml:lang="de">Nativ in Rust mit GTK 4 und libadwaita geschrieben, für postmarketOS und andere Linux-Telefone mit Phosh: keine Android-Laufzeit, keine Emulation, keine Webansicht.</p>
     <ul>
       <li>Plays almost anything directly, transcoding only when needed</li>
+      <li xml:lang="nl">Speelt bijna alles rechtstreeks af en transcodeert alleen als het moet</li>
+      <li xml:lang="fr">Lit presque tout directement et ne transcode qu'en cas de besoin</li>
+      <li xml:lang="de">Spielt fast alles direkt ab und transkodiert nur, wenn es nötig ist</li>
       <li>Home with Continue watching and the newest films and shows</li>
+      <li xml:lang="nl">Startscherm met Verder kijken en de nieuwste films en series</li>
+      <li xml:lang="fr">Accueil avec Reprendre et les derniers films et séries</li>
+      <li xml:lang="de">Startseite mit Weiterschauen und den neuesten Filmen und Serien</li>
       <li>Video player with skip intro, next episode and subtitles</li>
+      <li xml:lang="nl">Videospeler met intro overslaan, volgende aflevering en ondertitels</li>
+      <li xml:lang="fr">Lecteur vidéo avec saut d'intro, épisode suivant et sous-titres</li>
+      <li xml:lang="de">Videoplayer mit Intro überspringen, nächster Folge und Untertiteln</li>
       <li>Music with background playback and a queue</li>
+      <li xml:lang="nl">Muziek op de achtergrond, met een wachtrij</li>
+      <li xml:lang="fr">Musique en arrière-plan avec une file d'attente</li>
+      <li xml:lang="de">Musik im Hintergrund mit Warteschlange</li>
       <li>Live TV with a guide and recordings</li>
+      <li xml:lang="nl">Live-tv met een gids en opnamen</li>
+      <li xml:lang="fr">TV en direct avec guide et enregistrements</li>
+      <li xml:lang="de">Live-TV mit Programmführer und Aufnahmen</li>
       <li>Downloads for watching offline</li>
+      <li xml:lang="nl">Downloads om offline te kijken</li>
+      <li xml:lang="fr">Téléchargements pour regarder hors ligne</li>
+      <li xml:lang="de">Downloads zum Ansehen ohne Verbindung</li>
       <li>Remote control of your other Jellyfin devices</li>
+      <li xml:lang="nl">Je andere Jellyfin-apparaten bedienen</li>
+      <li xml:lang="fr">Commande à distance de vos autres appareils Jellyfin</li>
+      <li xml:lang="de">Fernsteuerung deiner anderen Jellyfin-Geräte</li>
       <li>The full server dashboard</li>
+      <li xml:lang="nl">Het volledige serverdashboard</li>
+      <li xml:lang="fr">Le tableau de bord complet du serveur</li>
+      <li xml:lang="de">Das vollständige Server-Dashboard</li>
     </ul>
   </description>
   <launchable type="desktop-id">com.vknxworks.JellyCtrl.desktop</launchable>

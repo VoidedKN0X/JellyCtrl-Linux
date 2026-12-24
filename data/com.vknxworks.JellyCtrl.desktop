@@ -2,7 +2,13 @@
 Type=Application
 Name=JellyCtrl
 GenericName=Media player
+GenericName[nl]=Mediaspeler
+GenericName[fr]=Lecteur multimédia
+GenericName[de]=Medienplayer
 Comment=Movies, shows, music and Live TV from your Jellyfin server
+Comment[nl]=Films, series, muziek en live-tv van je Jellyfin-server
+Comment[fr]=Films, séries, musique et TV en direct de votre serveur Jellyfin
+Comment[de]=Filme, Serien, Musik und Live-TV von deinem Jellyfin-Server
 Exec=jellyctrl %U
 Icon=com.vknxworks.JellyCtrl
 Terminal=false

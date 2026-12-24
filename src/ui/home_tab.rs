@@ -159,7 +159,8 @@ pub fn refresh() {
 
 fn content(win: &Window, client: &Client, d: HomeData) -> gtk::Widget {
     if d.views.is_empty() {
-        return widgets::empty("folder-videos-symbolic", t("No libraries yet"), Some(t("This account can't see any libraries. An admin can give access in the server dashboard."))).upcast();
+        // It can be pulled too: an admin may have given access meanwhile.
+        return pullable(&widgets::empty("folder-videos-symbolic", t("No libraries yet"), Some(t("This account can't see any libraries. An admin can give access in the server dashboard."))));
     }
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     body.set_margin_bottom(32 + widgets::BOTTOM_CLEARANCE);
@@ -214,13 +215,13 @@ fn content(win: &Window, client: &Client, d: HomeData) -> gtk::Widget {
     if sections.is_empty() {
         body.append(&widgets::empty("folder-videos-symbolic", t("Every row is switched off"), Some(t("Pick what Home shows under your profile picture › Settings › Home screen."))));
     }
-    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&body).build();
-    // Pull down at the top to refresh.
-    sc.connect_edge_overshot(|_, pos| {
-        if pos == gtk::PositionType::Top {
-            refresh();
-        }
-    });
+    pullable(&body)
+}
+
+/// Scrolls, and a pull down at the top refreshes.
+fn pullable(child: &impl IsA<gtk::Widget>) -> gtk::Widget {
+    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(child).build();
+    crate::ui::pull::on_pull(&sc, refresh);
     sc.upcast()
 }
 

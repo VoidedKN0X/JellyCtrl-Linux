@@ -19,6 +19,7 @@ pub mod livetv;
 pub mod lock;
 pub mod nav;
 pub mod photo;
+pub mod pull;
 pub mod remote;
 pub mod search;
 pub mod settings;
