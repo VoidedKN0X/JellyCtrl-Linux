@@ -4,6 +4,10 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.16 (2026-12-24)
+
+swipe up or down on the left half of the player for the screen's brightness; your phone's own brightness comes back when you leave the player. Pull down to refresh now also works on a short or empty home screen.
+
 ## v1.0.15 (2026-12-23)
 
 "Forgot PIN?" now erases everything JellyCtrl keeps on this phone (accounts, downloads, cached pictures, playback log, settings) and says exactly what goes, as on Android; cut off halfway, it finishes at the next start.
