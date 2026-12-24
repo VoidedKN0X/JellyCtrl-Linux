@@ -39,7 +39,7 @@ which rows show and their order. Pull down to refresh.
 **Video player**: skip intro, recap, preview and credits (ask, automatic or off), next-episode
 autoplay with a countdown, scrubbing previews (trickplay), chapters (previous, next and a list), a
 sleep timer, audio and subtitle tracks, subtitle size, colour and timing, playback speed, fit,
-crop or stretch, quality, swipe gestures (volume, seeking, double-tap to skip), progress synced
+crop or stretch, quality, swipe gestures (brightness on the left, volume on the right, seeking, double-tap to skip), progress synced
 with your server, and **search and download subtitles** with your server's subtitle plugins
 (such as OpenSubtitles), from the player or the title page.
 
@@ -95,8 +95,7 @@ solid rounded cards, a floating pill tab bar that blurs what scrolls under it, a
 dark and black themes, a tablet layout, and English, Dutch, French and German (following the phone's language).
 
 Not possible on Phosh: hiding the app in screenshots and in the app switcher (no such feature
-exists for apps there), picture-in-picture, the brightness swipe gesture (apps can't set the
-screen brightness), choosing between Android's Media3 and mpv players (there's one GStreamer
+exists for apps there), picture-in-picture, choosing between Android's Media3 and mpv players (there's one GStreamer
 player here, with the server converting what it can't play) and its hardware-decoding switch (the
 hardware decoder is used whenever it works, software decoding when it doesn't; the setting is kept
 for backups), and audio passthrough (the phone has no HDMI or S/PDIF output; the setting is kept for backups).

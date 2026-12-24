@@ -177,7 +177,7 @@ fn fill(win: &Window, body: &gtk::Box) {
     let g = Group::new(Some(t("Player")));
     let steps: Vec<(u32, String)> = SEEK_STEPS.iter().map(|v| (*v, p("{n} second", "{n} seconds", *v as i64, &[]))).collect();
     g.add(&widgets::choice_row(win, t("Skip forward and back by"), None, steps, s.seek_step_seconds, |v| update(|p| p.seek_step_seconds = v)));
-    g.add(&widgets::switch_row(t("Swipe gestures"), Some(t("Up and down for volume, sideways to seek, double-tap a side to skip")), None, s.gestures, |v| update(|p| p.gestures = v)));
+    g.add(&widgets::switch_row(t("Swipe gestures"), Some(t("Up and down on the left for brightness, on the right for volume, sideways to seek, double-tap a side to skip")), None, s.gestures, |v| update(|p| p.gestures = v)));
     // One engine here (GStreamer): Android's Media3 / mpv choice and mpv's decoding switch don't apply.
     g.add(&widgets::row(t("Video player"), Some(t("GStreamer, with your server converting what it can't play")), None));
     g.add(&widgets::switch_row(

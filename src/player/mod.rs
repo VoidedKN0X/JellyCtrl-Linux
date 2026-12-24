@@ -4,6 +4,7 @@
 //! chapters, the sleep timer, track and subtitle choices, progress reports, downloads played
 //! offline and SyncPlay. The screen is in screen.rs, the GStreamer engine in engine.rs.
 
+pub mod brightness;
 pub mod diag;
 pub mod engine;
 mod hwgate;

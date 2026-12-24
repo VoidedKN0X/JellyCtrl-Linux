@@ -659,7 +659,7 @@
 "Unlock with fingerprint": "Ontgrendelen met vingerafdruk",
 "Unsaved changes - tap save at the top. Some settings need a server restart.": "Niet-opgeslagen wijzigingen - tik bovenaan op opslaan. Sommige instellingen vragen een herstart van de server.",
 "Unwatched": "Niet bekeken",
-"Up and down for volume, sideways to seek, double-tap a side to skip": "Omhoog en omlaag voor het volume, opzij om te spoelen, dubbeltik op een kant om te springen",
+"Up and down on the left for brightness, on the right for volume, sideways to seek, double-tap a side to skip": "Links omhoog en omlaag voor de helderheid, rechts voor het volume, opzij om te spoelen, dubbeltik op een kant om te springen",
 "Up next": "Hierna",
 "Up next in {a0}s": "Hierna over {a0}s",
 "Upcoming episodes": "Binnenkort te zien",
@@ -781,5 +781,6 @@
 "This can't be undone. JellyCtrl starts again, as if it was just installed.": "Dit kan niet ongedaan gemaakt worden. JellyCtrl start opnieuw, alsof het net geïnstalleerd is.",
 "Erase it for good?": "Definitief wissen?",
 "Erase everything": "Alles wissen",
-"At least {a0} digits, different from your phone's PIN. If you forget it, the only way on is to erase everything in JellyCtrl.": "Minstens {a0} cijfers, anders dan de pincode van je telefoon. Vergeet je ze, dan kun je alleen verder door alles in JellyCtrl te wissen."
+"At least {a0} digits, different from your phone's PIN. If you forget it, the only way on is to erase everything in JellyCtrl.": "Minstens {a0} cijfers, anders dan de pincode van je telefoon. Vergeet je ze, dan kun je alleen verder door alles in JellyCtrl te wissen.",
+"Brightness {a0}%": "Helderheid {a0}%"
 }

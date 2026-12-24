@@ -96,6 +96,8 @@ impl Window {
                 crate::ui::lock::on_background();
             }
         });
+        // The player's brightness only while JellyCtrl is in front.
+        win.connect_is_active_notify(|w| crate::player::brightness::in_front(w.is_active() && crate::player::screen::on_screen()));
         win.connect_visible_notify(|w| crate::set_foreground(w.is_visible()));
         let this = Self(Rc::new(Inner { win, nav, toasts, overlay, tabs: RefCell::new(None), bottom_slot, home_slot: RefCell::new(None), shown_account: RefCell::new(None) }));
         CURRENT.with(|c| c.replace(Some(this.clone())));
@@ -140,7 +142,7 @@ impl Window {
         // Fewer characters a line when the text is large, or the message is measured wider than the
         // screen, too low for its lines, and the first and last line are cut off.
         let chars = (34.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
-        let label = gtk::Label::builder().label(t).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
+        let label = gtk::Label::builder().label(t).wrap(t.chars().count() > chars as usize).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
         toast.set_custom_title(Some(&label));
         toast.set_timeout(4);
         self.lift_toasts();

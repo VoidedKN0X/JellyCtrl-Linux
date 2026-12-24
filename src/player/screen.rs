@@ -50,6 +50,7 @@ struct Ui {
     preview_time: gtk::Label,
     spinner: adw::Spinner,
     hint: gtk::Label,
+    dim: gtk::Box,
     notice: gtk::Label,
     skip: gtk::Button,
     up_next: gtk::Box,
@@ -101,6 +102,7 @@ pub fn show(p: &Rc<Player>) {
                 if top.as_ref() != Some(pg) && p.win.nav().navigation_stack().iter::<adw::NavigationPage>().flatten().any(|x| &x == pg) {
                     p.engine().pause();
                     p.left_screen();
+                    super::brightness::in_front(false);
                     p.win.widget().unfullscreen();
                 }
             }
@@ -109,6 +111,7 @@ pub fn show(p: &Rc<Player>) {
         page.connect_shown(move |_| {
             if let Some(p) = pw.upgrade() {
                 p.win.widget().fullscreen();
+                super::brightness::in_front(true);
             }
         });
     }
@@ -164,9 +167,15 @@ pub fn show(p: &Rc<Player>) {
     ui.root.grab_focus();
 }
 
+/// The player's page is the one on screen.
+pub fn on_screen() -> bool {
+    PAGE.with(|x| x.borrow().as_ref().is_some_and(|p| p.is_mapped()))
+}
+
 /// Takes the player screen away (it was closed).
 pub fn hide(p: &Player) {
     p.win.widget().unfullscreen();
+    super::brightness::restore();
     if let Some(page) = PAGE.with(|x| x.borrow_mut().take()) {
         let nav = p.win.nav();
         if nav.navigation_stack().iter::<adw::NavigationPage>().flatten().any(|x| x == page) {
@@ -277,6 +286,9 @@ fn build(p: &Rc<Player>) -> Ui {
     let spinner = adw::Spinner::builder().halign(gtk::Align::Center).valign(gtk::Align::Center).can_target(false).build();
     spinner.set_size_request(48, 48);
     root.add_overlay(&spinner);
+    // Brightness without a backlight to set: the picture is dimmed instead.
+    let dim = gtk::Box::builder().css_classes(["player-dim"]).hexpand(true).vexpand(true).can_target(false).opacity(0.0).build();
+    root.add_overlay(&dim);
     let hint = gtk::Label::builder().css_classes(["player-hint"]).halign(gtk::Align::Center).valign(gtk::Align::Center).can_target(false).visible(false).build();
     root.add_overlay(&hint);
     let notice = gtk::Label::builder().css_classes(["player-notice"]).halign(gtk::Align::Center).valign(gtk::Align::Start).margin_top(72).wrap(true).max_width_chars(40).can_target(false).visible(false).build();
@@ -349,6 +361,7 @@ fn build(p: &Rc<Player>) -> Ui {
         preview_time,
         spinner,
         hint,
+        dim,
         notice,
         skip: skip.clone(),
         up_next,
@@ -369,6 +382,9 @@ fn build(p: &Rc<Player>) -> Ui {
     wire(p, &ui, back, options, rew, fwd, prev_chapter, play_now, hide_up, retry, convert, close);
     ui
 }
+
+/// How dark the picture gets at the lowest brightness on a screen whose own can't be set.
+const DIMMEST: f64 = 0.85;
 
 /// Shows `text` in the middle for a moment (seek and volume hints).
 fn show_hint(hint: &gtk::Label, text: &str) {
@@ -485,15 +501,20 @@ fn wire(p: &Rc<Player>, ui: &Ui, back: gtk::Button, options: gtk::Button, rew: g
         });
     }
     ui.root.add_controller(tap);
-    // Drag: up and down for the volume, sideways to seek (a full width is three minutes).
+    // Drag: up and down for the brightness on the left and the volume on the right, sideways to seek (a
+    // full width is three minutes).
     let drag = gtk::GestureDrag::new();
     let mode = Rc::new(Cell::new(0u8));
     let start_pos = Rc::new(Cell::new(0i64));
     let start_vol = Rc::new(Cell::new(0i32));
+    // The brightness where the drag began, when it began on the left half.
+    let start_light = Rc::new(Cell::new(None::<f64>));
     {
-        let (pw, mode, start_pos, start_vol) = (pw.clone(), mode.clone(), start_pos.clone(), start_vol.clone());
-        drag.connect_drag_begin(move |_, _, _| {
+        let (pw, mode, start_pos, start_vol, start_light, root, dim) = (pw.clone(), mode.clone(), start_pos.clone(), start_vol.clone(), start_light.clone(), ui.root.clone(), ui.dim.clone());
+        drag.connect_drag_begin(move |_, x, _| {
             mode.set(0);
+            let left = x < root.width() as f64 / 2.0;
+            start_light.set(left.then(|| super::brightness::get().unwrap_or(1.0 - dim.opacity() / DIMMEST)));
             if let Some(p) = pw.upgrade() {
                 start_pos.set(p.state().position_ms);
                 start_vol.set(p.engine().volume());
@@ -502,7 +523,7 @@ fn wire(p: &Rc<Player>, ui: &Ui, back: gtk::Button, options: gtk::Button, rew: g
     }
     let target = Rc::new(Cell::new(None::<i64>));
     {
-        let (pw, mode, start_pos, start_vol, root, hint, target) = (pw.clone(), mode.clone(), start_pos.clone(), start_vol.clone(), ui.root.clone(), ui.hint.clone(), target.clone());
+        let (pw, mode, start_pos, start_vol, root, hint, target, dim) = (pw.clone(), mode.clone(), start_pos.clone(), start_vol.clone(), ui.root.clone(), ui.hint.clone(), target.clone(), ui.dim.clone());
         drag.connect_drag_update(move |g, dx, dy| {
             if !prefs::load().gestures {
                 return;
@@ -529,6 +550,12 @@ fn wire(p: &Rc<Player>, ui: &Ui, back: gtk::Button, options: gtk::Button, rew: g
                 target.set(Some(to));
                 let d = delta / 1000;
                 show_hint(&hint, &f(if d >= 0 { "+{a0}s  to {a1}" } else { "−{a0}s  to {a1}" }, &[("a0", &d.abs()), ("a1", &fmt::clock(to))]));
+            } else if let Some(from) = start_light.get() {
+                let level = (from - dy / h).clamp(0.01, 1.0);
+                if !super::brightness::set(level) {
+                    dim.set_opacity((1.0 - level) * DIMMEST);
+                }
+                show_hint(&hint, &f("Brightness {a0}%", &[("a0", &((level * 100.0).round() as i32))]));
             } else {
                 let v = (start_vol.get() as f64 - dy / h * 150.0).clamp(0.0, 100.0) as i32;
                 p.engine().set_volume(v);

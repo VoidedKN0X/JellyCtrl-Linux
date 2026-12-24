@@ -187,7 +187,10 @@ fn main() -> gtk::glib::ExitCode {
         args.remove(i);
         BACKGROUND.store(true, Ordering::SeqCst);
     }
-    app.run_with_args(&args)
+    let code = app.run_with_args(&args);
+    // Closed with the player open: the brightness from before.
+    player::brightness::restore();
+    code
 }
 
 fn activate(app: &adw::Application, show: bool) {

@@ -659,7 +659,7 @@
 "Unlock with fingerprint": "Déverrouiller avec l'empreinte",
 "Unsaved changes - tap save at the top. Some settings need a server restart.": "Modifications non enregistrées - appuyez sur Enregistrer en haut. Certains paramètres nécessitent un redémarrage du serveur.",
 "Unwatched": "Non vus",
-"Up and down for volume, sideways to seek, double-tap a side to skip": "Haut et bas pour le volume, sur le côté pour avancer ou reculer, double appui sur un côté pour sauter",
+"Up and down on the left for brightness, on the right for volume, sideways to seek, double-tap a side to skip": "Haut et bas à gauche pour la luminosité, à droite pour le volume, sur le côté pour avancer ou reculer, double appui sur un côté pour sauter",
 "Up next": "À suivre",
 "Up next in {a0}s": "À suivre dans {a0} s",
 "Upcoming episodes": "Épisodes à venir",
@@ -781,5 +781,6 @@
 "This can't be undone. JellyCtrl starts again, as if it was just installed.": "C'est irréversible. JellyCtrl redémarre comme après l'installation.",
 "Erase it for good?": "Effacer définitivement ?",
 "Erase everything": "Tout effacer",
-"At least {a0} digits, different from your phone's PIN. If you forget it, the only way on is to erase everything in JellyCtrl.": "Au moins {a0} chiffres, différent du code PIN du téléphone. Si vous l'oubliez, la seule solution est de tout effacer dans JellyCtrl."
+"At least {a0} digits, different from your phone's PIN. If you forget it, the only way on is to erase everything in JellyCtrl.": "Au moins {a0} chiffres, différent du code PIN du téléphone. Si vous l'oubliez, la seule solution est de tout effacer dans JellyCtrl.",
+"Brightness {a0}%": "Luminosité {a0} %"
 }
