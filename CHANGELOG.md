@@ -4,6 +4,14 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.17 (2026-12-24)
+
+when this phone's keyring is slow or doesn't answer, JellyCtrl says so, waits for it and goes on by itself, instead of asking you to sign in again. Your downloads and the positions you still have to send stay.
+Fixed: the brightness you set by swiping in the player is put back at the next start if JellyCtrl was killed or crashed.
+Fixed: a PIN that couldn't be checked no longer counts as a wrong one, and the app says so.
+Fixed: turning the app lock off only happens when every sign-in can be read without it.
+Fixed: the wait after wrong PINs goes on while the app is closed, and doesn't start again.
+
 ## v1.0.16 (2026-12-24)
 
 swipe up or down on the left half of the player for the screen's brightness; your phone's own brightness comes back when you leave the player. Pull down to refresh now also works on a short or empty home screen.
