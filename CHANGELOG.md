@@ -4,6 +4,13 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.18 (2026-12-24)
+
+the Sign in, Continue, Save and Approve buttons no longer show a stray picture in front of their text.
+Fixed: Source code and Report a bug under You lead to this app's own repository.
+Fixed: the second lines under films, shows and albums are no longer bold.
+Fixed: the portraits under Cast and crew line up when a name takes two lines.
+
 ## v1.0.17 (2026-12-24)
 
 when this phone's keyring is slow or doesn't answer, JellyCtrl says so, waits for it and goes on by itself, instead of asking you to sign in again. Your downloads and the positions you still have to send stay.
