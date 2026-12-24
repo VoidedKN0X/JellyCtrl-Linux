@@ -16,6 +16,7 @@ pub mod images;
 pub mod library;
 pub mod links;
 pub mod livetv;
+pub mod cover;
 pub mod lock;
 pub mod nav;
 pub mod photo;

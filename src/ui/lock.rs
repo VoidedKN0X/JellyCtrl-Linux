@@ -9,59 +9,41 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 
-use crate::data::{accounts, lock, prefs};
+pub use crate::data::away::expect_return;
+use crate::data::{away, accounts, lock, prefs};
 use crate::i18n::{f, t};
 use crate::rt;
+use crate::ui::cover::{self, own};
 use crate::ui::window::Window;
-
-thread_local! {
-    static BACKGROUND_AT: Cell<i64> = const { Cell::new(0) };
-    static EXPECT_AT: Cell<i64> = const { Cell::new(0) };
-    static EXEMPT: Cell<bool> = const { Cell::new(false) };
-    static SHOWN: Cell<bool> = const { Cell::new(false) };
-}
-
-fn now_ms() -> i64 {
-    glib::monotonic_time() / 1000
-}
-
-/// The app itself opens something else (file picker, browser, another Ctrl app): that trip doesn't
-/// count as leaving, unless you stay away for more than 5 minutes.
-pub fn expect_return() {
-    EXPECT_AT.with(|e| e.set(now_ms()));
-}
 
 fn timeout_ms() -> Option<i64> {
     prefs::load().lock_timeout_secs().map(|s| s * 1000)
 }
 
 pub fn on_background() {
-    if !lock::enabled() || !lock::is_open() {
-        return;
-    }
-    let now = now_ms();
-    BACKGROUND_AT.with(|b| b.set(now));
-    let expect = EXPECT_AT.with(|e| e.replace(0));
-    let exempt = expect > 0 && now - expect < 5_000;
-    EXEMPT.with(|e| e.set(exempt));
-    // "As soon as you leave" locks right away, so the key is gone while JellyCtrl is in the background.
-    if timeout_ms() == Some(0) && !exempt {
+    away::left();
+    // "As soon as you leave" locks without waiting for the return, so the key is gone while JellyCtrl
+    // is in the background.
+    away::when_gone(|| {
+        if lock::enabled() && lock::is_open() && timeout_ms() == Some(0) && away::must_lock(Some(0)) {
+            lock_now();
+        }
+    });
+}
+
+/// The window is about to come back on the screen: the lock covers it first.
+pub fn before_showing() {
+    if lock::enabled() && lock::is_open() && away::must_lock(timeout_ms()) {
         lock_now();
     }
 }
 
 pub fn on_foreground() {
-    let since = BACKGROUND_AT.with(|b| b.replace(0));
-    let exempt = EXEMPT.with(|e| e.replace(false));
-    if lock::enabled() && lock::is_open() && since > 0 {
-        if let Some(limit) = timeout_ms() {
-            let limit = if exempt { limit.max(5 * 60_000) } else { limit };
-            if now_ms() - since >= limit {
-                lock_now();
-            }
-        }
+    if lock::enabled() && lock::is_open() && away::must_lock(timeout_ms()) {
+        lock_now();
     }
-    if lock::enabled() && !lock::is_open() && !SHOWN.with(|s| s.get()) {
+    away::here();
+    if lock::enabled() && !lock::is_open() {
         if let Some(w) = Window::current() {
             lock_screen(&w);
         }
@@ -78,8 +60,9 @@ pub fn lock_now() {
 }
 
 fn unlocked(win: &Window) {
+    away::here();
     accounts::on_unlocked();
-    SHOWN.with(|s| s.set(false));
+    cover::hide(win.widget());
     win.unlocked();
 }
 
@@ -280,7 +263,7 @@ fn watch_lockout(p: &Rc<Pad>, normal: Rc<dyn Fn() -> String>) {
 
 /// The lock screen over the whole app, until the PIN or a fingerprint unlocks it.
 pub fn lock_screen(win: &Window) {
-    if SHOWN.with(|s| s.replace(true)) {
+    if cover::shown(win.widget()) {
         return;
     }
     let p = pad(t("JellyCtrl is locked"));
@@ -380,8 +363,7 @@ pub fn lock_screen(win: &Window) {
         forgot.connect_clicked(move |_| forgot_pin(&win, &p));
     }
     watch_lockout(&p, normal.clone());
-    let page = adw::NavigationPage::builder().title(t("JellyCtrl is locked")).tag("lock").can_pop(false).child(&gtk::ScrolledWindow::builder().child(&p.root).hscrollbar_policy(gtk::PolicyType::Never).build()).build();
-    win.nav().push(&page);
+    cover::show(win.widget(), &gtk::ScrolledWindow::builder().child(&p.root).hscrollbar_policy(gtk::PolicyType::Never).build());
     p.root.grab_focus();
     // Offered straight away on every lock, once the window is on screen.
     if bio {
@@ -392,7 +374,7 @@ pub fn lock_screen(win: &Window) {
 
 fn forgot_pin(win: &Window, p: &Rc<Pad>) {
     let (win2, p) = (win.clone(), p.clone());
-    crate::ui::widgets::confirm(
+    own(|| crate::ui::widgets::confirm(
         win,
         t("Forgot your PIN?"),
         Some(t("The PIN can't be recovered. The app lock can only go together with everything it protects. On this phone, JellyCtrl erases:\n\n• every account and server\n• the downloads and cached pictures\n• the playback log\n• JellyCtrl's other settings\n\nYour Jellyfin server isn't told: this phone stays in its list of devices until you remove it there. JellyCtrl then starts again, as if it was just installed. You'll confirm with your phone's password first.")),
@@ -400,7 +382,7 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
         true,
         move || {
             let p = p.clone();
-            crate::ui::widgets::confirm(&win2, t("Erase it for good?"), Some(t("This can't be undone. JellyCtrl starts again, as if it was just installed.")), t("Erase everything"), true, move || {
+            own(|| crate::ui::widgets::confirm(&win2, t("Erase it for good?"), Some(t("This can't be undone. JellyCtrl starts again, as if it was just installed.")), t("Erase everything"), true, move || {
                 let p = p.clone();
                 rt::spawn_local(async move {
                     // Only the phone's owner may reset it: the phone's own password, through its polkit prompt.
@@ -412,9 +394,9 @@ fn forgot_pin(win: &Window, p: &Rc<Pad>) {
                     crate::data::reset::start();
                     p.set_message(t("Something went wrong"), true);
                 });
-            });
+            }));
         },
-    );
+    ));
 }
 
 // ---------------------------------------------------------------- PIN screens

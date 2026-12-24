@@ -48,8 +48,8 @@ impl Window {
             .default_height(800)
             .width_request(360)
             .height_request(294)
-            .content(&overlay)
             .build();
+        crate::ui::cover::install(&win, &overlay);
         // No text field takes the focus by itself (that pops up the phone's keyboard when a page
         // or tab opens): only after you touch the window or use its keys.
         {
@@ -111,6 +111,8 @@ impl Window {
         CURRENT.with(|c| c.borrow().clone())
     }
     pub fn present(&self) {
+        // Locked before it's on the screen again, not once it is.
+        crate::ui::lock::before_showing();
         self.0.win.present();
     }
     pub fn widget(&self) -> &adw::ApplicationWindow {
@@ -239,9 +241,8 @@ impl Window {
     /// After the lock screen: the library again (rebuilt if the account changed meanwhile).
     pub fn unlocked(&self) {
         let key = crate::data::accounts::active().map(|s| s.account.key());
-        if key.is_some() && *self.0.shown_account.borrow() == key && self.0.nav.find_page("home").is_some() {
-            self.0.nav.pop_to_tag("home");
-        } else {
+        // Pages that were open stay as they were.
+        if key.is_none() || *self.0.shown_account.borrow() != key || self.0.nav.find_page("home").is_none() {
             self.show_main();
         }
     }

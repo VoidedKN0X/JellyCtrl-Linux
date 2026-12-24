@@ -978,6 +978,12 @@ pub fn episode_row(win: &Window, c: &Client, ep: &Item) -> gtk::Widget {
     }
     row.append(&col);
     let b = gtk::Button::builder().child(&row).css_classes(["flat", "list-button"]).build();
+    // A button takes the tap on its way in, so before the button inside it: its turn comes after.
+    for c in b.observe_controllers().iter::<gtk::glib::Object>().flatten() {
+        if let Ok(g) = c.downcast::<gtk::GestureClick>() {
+            g.set_propagation_phase(gtk::PropagationPhase::Bubble);
+        }
+    }
     let (w, e) = (win.clone(), ep.clone());
     b.connect_clicked(move |_| open(&w, &e.id));
     let (w, e) = (win.clone(), ep.clone());
