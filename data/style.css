@@ -57,6 +57,7 @@ headerbar.ctrl-backbar .square-button image { -gtk-icon-size: 20px; }
 headerbar.tab-top { padding-left: 10px; padding-right: 14px; }
 /* TabTitle: headlineSmall, semibold. */
 .tab-title { font-size: 18pt; font-weight: 600; letter-spacing: -0.5px; margin: 14px 20px 10px 20px; }
+.tab-title.flush { margin-left: 0; margin-right: 0; }
 /* Section labels (CtrlType.Label): the system font, 11, upper case, in the muted tone. */
 .ctrl-label { font-size: 8.25pt; font-weight: 400; letter-spacing: 0; color: var(--ctrl-muted); }
 /* Settings groups (Ui.kt Group): the label and footer 16 in from the card's edge. */
@@ -138,12 +139,12 @@ image.hero { min-width: 72px; min-height: 72px; padding: 0; border-radius: 24px;
 .poster-played { margin: 8px; padding: 4px; border-radius: 8px; background: var(--accent-bg-color); color: var(--accent-fg-color); -gtk-icon-size: 14px; }
 progressbar.art-progress trough { min-height: 4px; border-radius: 0; background: alpha(black, 0.55); }
 progressbar.art-progress progress { min-height: 4px; border-radius: 0; background: var(--accent-bg-color); }
-button.card-button { padding: 0; margin: 0; background: none; border-radius: 14px; min-height: 0; min-width: 0; }
+button.card-button { padding: 0; font-weight: 400; margin: 0; background: none; border-radius: 14px; min-height: 0; min-width: 0; }
 button.card-button:focus-visible .art { box-shadow: 0 0 0 2px var(--ctrl-accent-text); }
 .card-title { font-weight: 500; margin: 10px 2px 0 2px; }
 .card-subtitle { font-size: 9pt; color: var(--ctrl-muted); margin: 2px 2px 0 2px; }
 .section-title { font-size: 13.5pt; font-weight: 600; }
-button.section-button { padding: 0; margin: 0; background: none; min-height: 0; border-radius: 0; }
+button.section-button { padding: 0; font-weight: 400; margin: 0; background: none; min-height: 0; border-radius: 0; }
 .hero-label { color: var(--window-fg-color); font-weight: 600; }
 .big-number-unit { font-size: 21pt; font-weight: 700; margin-bottom: 6px; }
 button.hero-play { min-width: 56px; min-height: 56px; border-radius: 999px; background: var(--window-fg-color); color: var(--window-bg-color); -gtk-icon-size: 28px; }
@@ -209,7 +210,7 @@ button.round-action { min-width: 52px; min-height: 52px; border-radius: 999px; p
 button.round-action.active { background: var(--accent-bg-color); color: var(--accent-fg-color); border-color: var(--accent-bg-color); }
 button.tracks-row { padding: 12px 16px; border-radius: 28px; background: var(--card-bg-color); border: none; }
 .overview { opacity: 0.86; }
-button.list-button { padding: 10px 6px; border-radius: 14px; min-height: 0; border-top: 1px solid var(--ctrl-divider); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+button.list-button { padding: 10px 6px; font-weight: 400; border-radius: 14px; min-height: 0; border-top: 1px solid var(--ctrl-divider); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .episode-title { font-weight: 500; }
 button.episode-play { min-width: 36px; min-height: 36px; border-radius: 10px; padding: 0; color: white; background: alpha(black, 0.65); }
 .photo-viewer { background: black; color: white; }

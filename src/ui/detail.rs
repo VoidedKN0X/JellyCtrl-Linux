@@ -1120,7 +1120,8 @@ fn people_row(win: &Window, c: &Client, title: &str, people: &[BaseItemPerson]) 
         if let Some(role) = p.role.clone().filter(|r| !r.trim().is_empty()).or(p.kind.clone()) {
             v.append(&gtk::Label::builder().label(&role).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(10).css_classes(["caption", "dim-label"]).build());
         }
-        let b = gtk::Button::builder().child(&v).css_classes(["card-button", "flat"]).build();
+        // From the top: a name on two lines doesn't push its neighbours' portraits down.
+        let b = gtk::Button::builder().child(&v).css_classes(["card-button", "flat"]).valign(gtk::Align::Start).build();
         let (w, id) = (win.clone(), p.id.clone());
         b.connect_clicked(move |_| open(&w, &id));
         strip.append(&b);

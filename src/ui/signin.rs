@@ -35,7 +35,7 @@ pub fn open_add(win: &Window) {
 
 fn heading(title: &str, body: &str) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    b.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["tab-title"]).margin_start(0).build());
+    b.append(&gtk::Label::builder().label(title).xalign(0.0).css_classes(["tab-title", "flush"]).build());
     b.append(&widgets::text(body, &["dim-label"]));
     b
 }
