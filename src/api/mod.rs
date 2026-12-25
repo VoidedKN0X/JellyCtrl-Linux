@@ -82,6 +82,44 @@ fn http_no_redirect() -> &'static reqwest::Client {
     })
 }
 
+/// In front of the host in the error of a change that was sent on.
+const MOVED: &str = "jellyctrl-moved:";
+
+/// For everything that isn't a GET. After 301, 302 or 303 a change goes on as a GET, and its "200 OK" would only
+/// say that the page is there: that is an error. 307 and 308 keep the change, but it never goes to another server.
+fn http_changes() -> &'static reqwest::Client {
+    static C: OnceLock<reqwest::Client> = OnceLock::new();
+    C.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(60))
+            .user_agent(format!("JellyCtrl/{VERSION} (Linux)"))
+            .redirect(reqwest::redirect::Policy::custom(|a| {
+                let same = a.previous().first().is_some_and(|p| origin_of(p) == origin_of(a.url()));
+                if same && matches!(a.status().as_u16(), 307 | 308) && a.previous().len() <= 8 {
+                    a.follow()
+                } else {
+                    let host = a.url().host_str().unwrap_or("").to_string();
+                    a.error(format!("{MOVED}{host}"))
+                }
+            }))
+            .build()
+            .expect("http client")
+    })
+}
+
+/// The host a change was sent on to, when that is why it failed.
+fn moved_to(e: &reqwest::Error) -> Option<String> {
+    let mut at: Option<&dyn std::error::Error> = Some(e);
+    while let Some(x) = at {
+        if let Some(host) = x.to_string().strip_prefix(MOVED) {
+            return Some(host.to_string());
+        }
+        at = x.source();
+    }
+    None
+}
+
 /// Origins (scheme://host:port) you agreed to use over plain HTTP during this run.
 static CLEARTEXT_APPROVED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
@@ -261,7 +299,13 @@ impl Client {
     async fn execute(&self, method: reqwest::Method, path: &str, q: &Q, body: Option<&Value>) -> Result<String> {
         let u = self.url(path, q);
         let password = is_password_path(path);
-        let client = if password { http_no_redirect() } else { http() };
+        let client = if password {
+            http_no_redirect()
+        } else if method == reqwest::Method::GET {
+            http()
+        } else {
+            http_changes()
+        };
         let mut req = client.request(method.clone(), &u).header("Accept", "application/json");
         req = self.authorize(req, &u, password)?;
         if let Some(b) = body {
@@ -269,7 +313,15 @@ impl Client {
         } else if method == reqwest::Method::POST || method == reqwest::Method::PUT {
             req = req.header("Content-Length", "0");
         }
-        let resp = req.send().await?;
+        let resp = match req.send().await {
+            Ok(r) => r,
+            Err(e) => {
+                return Err(match moved_to(&e) {
+                    Some(host) => ApiError { status: 0, message: crate::i18n::f("The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.", &[("host", &host)]) }.into(),
+                    None => e.into(),
+                });
+            }
+        };
         let status = resp.status().as_u16();
         let text = resp.text().await.unwrap_or_default();
         if !(200..300).contains(&status) {
@@ -436,5 +488,62 @@ mod tests {
         assert_eq!(redact("url?api_key=abc&x=1"), "url?api_key=***&x=1");
         assert_eq!(redact(r#"{"Password": "a b"}"#), r#"{"Password": "***"}"#);
         assert_eq!(redact("Authorization: Bearer abc.def"), "Authorization: Bearer ***");
+    }
+}
+
+#[cfg(test)]
+mod redirect_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    /// A server on this computer that sends "/old" on to "/new" (of `elsewhere`, when given) with `status`, and says
+    /// yes to everything else; and the requests it got.
+    fn moved(status: u16, elsewhere: &str) -> (Client, Arc<Mutex<Vec<String>>>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (at, seen) = (l.local_addr().unwrap(), Arc::new(Mutex::new(vec![])));
+        let (log, to) = (seen.clone(), format!("{elsewhere}/new"));
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let mut b = [0u8; 4096];
+                let n = c.read(&mut b).unwrap_or(0);
+                let line = String::from_utf8_lossy(&b[..n]).lines().next().unwrap_or("").replace(" HTTP/1.1", "");
+                let head = if line.ends_with("/old") { format!("{status} Moved\r\nLocation: {to}") } else { "200 OK".into() };
+                log.lock().unwrap().push(line);
+                let _ = write!(c, "HTTP/1.1 {head}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        (Client::new(&format!("http://{at}"), None, None, "d"), seen)
+    }
+
+    #[tokio::test]
+    async fn a_change_that_would_go_on_as_a_get_isnt_done() {
+        use reqwest::Method;
+        for status in [301, 302, 303] {
+            for m in [Method::DELETE, Method::POST, Method::PUT, Method::PATCH] {
+                let (c, seen) = moved(status, "");
+                let e = c.execute(m.clone(), "old", &Q::new(), None).await.unwrap_err();
+                assert!(e.downcast_ref::<ApiError>().is_some_and(|a| a.message.contains("(127.0.0.1), so it wasn't carried out")), "{status} {m}: {e:?}");
+                // Sent once, and nothing went on.
+                assert_eq!(*seen.lock().unwrap(), [format!("{m} /old")]);
+            }
+        }
+        // With 307 and 308 the change itself goes on, and what is only read may always go on.
+        for (status, m) in [(307, Method::DELETE), (308, Method::POST), (302, Method::GET)] {
+            let (c, seen) = moved(status, "");
+            assert!(c.execute(m.clone(), "old", &Q::new(), None).await.is_ok());
+            assert_eq!(*seen.lock().unwrap(), [format!("{m} /old"), format!("{m} /new")]);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_change_never_goes_to_another_server() {
+        use reqwest::Method;
+        for status in [301, 302, 303, 307, 308] {
+            let (other, there) = moved(200, "");
+            let (c, seen) = moved(status, &other.base_url);
+            assert!(c.execute(Method::POST, "old", &Q::new(), Some(&serde_json::json!({"a": 1}))).await.is_err());
+            assert_eq!((seen.lock().unwrap().len(), there.lock().unwrap().len()), (1, 0));
+        }
     }
 }

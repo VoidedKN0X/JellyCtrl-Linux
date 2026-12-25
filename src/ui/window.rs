@@ -144,7 +144,7 @@ impl Window {
         let toast = adw::Toast::new("");
         // Fewer characters a line when the text is large, or the message is measured wider than the
         // screen, too low for its lines, and the first and last line are cut off.
-        let chars = (34.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
+        let chars = (30.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
         let label = gtk::Label::builder().label(t).wrap(t.chars().count() > chars as usize).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
         toast.set_custom_title(Some(&label));
         toast.set_timeout(4);
@@ -288,6 +288,7 @@ impl Window {
             None => self.0.nav.replace(&[crate::ui::signin::page(self, false)]),
         }
         crate::data::accounts::changed();
+        tell_unreadable(self.widget());
     }
 }
 
@@ -305,4 +306,19 @@ fn waiting() -> adw::NavigationPage {
 
 fn blank() -> adw::NavigationPage {
     adw::NavigationPage::builder().title("JellyCtrl").tag("blank").child(&gtk::Box::new(gtk::Orientation::Vertical, 0)).build()
+}
+
+/// Says once what of the app's own files couldn't be read.
+pub fn tell_unreadable(win: &impl IsA<gtk::Widget>) {
+    // Behind the app lock the note stays where it is: unlocking calls this again.
+    if win.as_ref().downcast_ref::<adw::ApplicationWindow>().is_some_and(crate::ui::cover::shown) {
+        return;
+    }
+    crate::ui::unreadable::tell(win, &[
+        (crate::data::accounts::path(), t("Saved sign-ins: an account may be missing. Sign in to it again.")),
+        (crate::data::downloads::list_path(), t("Downloads: some may be missing in the list.")),
+        (crate::data::downloads::progress_path(), t("What you watched offline: some positions may not reach the server.")),
+        (crate::data::prefs::path(), t("Settings: some are back to what they were at the start. Check them.")),
+        (crate::data::lock::lost_file(), t("App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.")),
+    ]);
 }

@@ -787,5 +787,17 @@
 "Erase it for good?": "Effacer définitivement ?",
 "Erase everything": "Tout effacer",
 "At least {a0} digits, different from your phone's PIN. If you forget it, the only way on is to erase everything in JellyCtrl.": "Au moins {a0} chiffres, différent du code PIN du téléphone. Si vous l'oubliez, la seule solution est de tout effacer dans JellyCtrl.",
-"Brightness {a0}%": "Luminosité {a0} %"
+"Brightness {a0}%": "Luminosité {a0} %",
+"Something saved couldn't be read": "Quelque chose d'enregistré n'a pas pu être lu",
+"What couldn't be read was not deleted.": "Ce qui n'a pas pu être lu n'a pas été supprimé.",
+"Settings: some are back to what they were at the start. Check them.": "Paramètres : certains sont revenus à leur valeur de départ. Vérifiez-les.",
+"Saved sign-ins: an account may be missing. Sign in to it again.": "Connexions enregistrées : un compte peut manquer. Reconnectez-vous à celui-ci.",
+"Downloads: some may be missing in the list.": "Téléchargements : il peut en manquer dans la liste.",
+"What you watched offline: some positions may not reach the server.": "Ce que vous avez regardé hors ligne : certaines positions n'arriveront peut-être pas au serveur.",
+"Waiting for the keyring": "En attente du trousseau",
+"It isn't clear whether the app lock is on, because its file couldn't be read. This phone's keyring knows, and JellyCtrl goes on by itself as soon as it answers.": "Impossible de savoir si le verrouillage de l'appli est activé, car son fichier n'a pas pu être lu. Le trousseau de ce téléphone le sait, et JellyCtrl continue tout seul dès qu'il répond.",
+"Unlocked, but this couldn't be saved. Is this phone's storage full?": "Déverrouillé, mais cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
+"App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "Verrouillage de l'appli : ses données étaient abîmées, le verrouillage est donc désactivé. Choisissez de nouveau un code PIN et reconnectez-vous là où l'appli le demande.",
+"Still signed in: this couldn't be saved. Is this phone's storage full?": "Toujours connecté : impossible d'enregistrer. Le stockage de ce téléphone est-il plein ?",
+"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.": "Le serveur a renvoyé cette modification vers une autre adresse ({host}), elle n'a donc pas été effectuée. Vérifiez l'adresse du serveur dans JellyCtrl."
 }

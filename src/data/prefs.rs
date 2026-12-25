@@ -170,7 +170,7 @@ pub fn dir() -> PathBuf {
     gtk::glib::user_config_dir().join("jellyctrl")
 }
 
-fn path() -> PathBuf {
+pub fn path() -> PathBuf {
     dir().join("settings.json")
 }
 
@@ -184,26 +184,19 @@ pub fn load() -> Prefs {
     if let Some(p) = CACHE.try_with(|c| c.borrow().clone()).ok().flatten() {
         return p;
     }
-    let p: Prefs = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let p: Prefs = crate::intact::load(&path());
     let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
     p
 }
 
 /// Reads the file again, without the cache (from Tokio threads).
 pub fn read_fresh() -> Prefs {
-    std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    crate::intact::load(&path())
 }
 
 pub fn save(p: &Prefs) {
-    let path = path();
-    if let Some(d) = path.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
     if let Ok(j) = serde_json::to_vec_pretty(p) {
-        let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, j).is_ok() {
-            let _ = std::fs::rename(&tmp, &path);
-        }
+        let _ = crate::intact::write(&path(), &j);
     }
     let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
     let list: Vec<_> = WATCHERS

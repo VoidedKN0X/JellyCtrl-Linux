@@ -90,6 +90,7 @@ pub fn finish() {
         FAILED.store(true, Ordering::SeqCst);
         return;
     }
+    crate::intact::forget(&dir());
     test_kill("unlocked");
     let _ = std::fs::remove_file(&marker);
     sync_dir(&dir());
@@ -140,7 +141,7 @@ fn erase() -> bool {
     // The keyring only has the keys of the files that go here: without those files they open nothing.
     let _ = crate::rt::rt().block_on(forget_items());
     let mut ok = true;
-    ok &= empty(&gtk::glib::user_config_dir().join("jellyctrl"), &["lock.json", MARKER]);
+    ok &= empty(&gtk::glib::user_config_dir().join("jellyctrl"), &["lock.json", "lock.json.copy", "lock.json.tries", "lock.json.writer", MARKER]);
     ok &= empty(&gtk::glib::user_data_dir().join("jellyctrl"), &[]);
     ok &= empty(&gtk::glib::user_cache_dir().join("jellyctrl"), &[]);
     // The playback log.

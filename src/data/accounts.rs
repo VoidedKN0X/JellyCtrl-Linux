@@ -58,7 +58,7 @@ pub struct Session {
     pub client: Client,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Stored {
     accounts: Vec<Account>,
@@ -85,7 +85,7 @@ thread_local! {
     static WATCHERS: RefCell<Vec<(gtk::glib::WeakRef<gtk::Widget>, std::rc::Weak<dyn Fn()>)>> = const { RefCell::new(Vec::new()) };
 }
 
-fn path() -> std::path::PathBuf {
+pub fn path() -> std::path::PathBuf {
     crate::data::prefs::dir().join("accounts.json")
 }
 
@@ -93,7 +93,9 @@ fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
     let mut g = STATE.lock().unwrap();
     let s = g.get_or_insert_with(State::default);
     if !s.loaded {
-        s.stored = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        s.stored = crate::intact::load(&path());
+        // (Of a damaged row there may be too little left to be an account.)
+        s.stored.accounts.retain(|a| !a.user_id.is_empty() && !a.server_url.is_empty());
         if s.stored.install_id.is_empty() {
             s.stored.install_id = uuid::Uuid::new_v4().to_string();
             persist(&s.stored);
@@ -103,8 +105,12 @@ fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(s)
 }
 
+fn persist_to(path: &std::path::Path, st: &Stored) -> bool {
+    serde_json::to_vec_pretty(st).is_ok_and(|j| crate::intact::write(path, &j).is_ok())
+}
+
 fn persist(st: &Stored) -> bool {
-    serde_json::to_vec_pretty(st).is_ok_and(|j| crate::data::guard::write_private(&path(), &j).is_ok())
+    persist_to(&path(), st)
 }
 
 pub fn set_media_busy(f: fn() -> bool) {
@@ -299,29 +305,48 @@ pub fn switch_to(key: &str) {
     }
 }
 
-/// Signs out on the server (revoking the token) and forgets the account. Call from Tokio or the
-/// main loop; the server call runs on Tokio.
-pub async fn sign_out(key: String) {
-    let acc = with(|s| s.stored.accounts.iter().find(|a| a.key() == key).cloned());
-    let Some(acc) = acc else { return };
-    if let Some(c) = client_for(&acc) {
-        let _ = crate::rt::run(async move { c.logout().await }).await;
+/// The list without the account `key`, only when that gets on disk; else false, and `st` is as it was.
+/// `in_use`: the account in use; when that is the one that goes, the first that is left comes after it.
+fn take_out(path: &std::path::Path, st: &mut Stored, key: &str, in_use: Option<&str>) -> bool {
+    let mut next = st.clone();
+    next.accounts.retain(|a| a.key() != key);
+    next.active = if in_use == Some(key) { next.accounts.first().map(|a| a.key()) } else { in_use.map(str::to_string) };
+    // (The last one takes what was kept of a damaged list along.)
+    if next.accounts.is_empty() && !super::kept_copies::delete(path) {
+        return false;
     }
-    let next = with(|s| {
-        s.stored.accounts.retain(|a| a.key() != key);
-        let was_active = s.active.as_ref().is_some_and(|x| x.account.key() == key);
-        let next = if was_active { s.stored.accounts.first().cloned() } else { s.active.as_ref().map(|x| x.account.clone()) };
-        s.stored.active = next.as_ref().map(|a| a.key());
-        persist(&s.stored);
+    let ok = persist_to(path, &next);
+    if ok {
+        *st = next;
+    }
+    ok
+}
+
+/// Forgets the account, then signs out on the server (revoking the token). False: it isn't on disk
+/// (full), so nothing changed and the account is still signed in. Main thread.
+pub fn sign_out(key: &str) -> bool {
+    let Some(acc) = with(|s| s.stored.accounts.iter().find(|a| a.key() == key).cloned()) else { return true };
+    let client = client_for(&acc);
+    let gone = with(|s| {
+        let in_use = s.active.as_ref().map(|x| x.account.key());
+        if !take_out(&path(), &mut s.stored, key, in_use.as_deref()) {
+            return None;
+        }
+        let next = s.stored.accounts.iter().find(|a| Some(a.key()) == s.stored.active).cloned();
         if next.is_none() {
             s.active = None;
         }
-        next
+        Some(next)
     });
+    let Some(next) = gone else { return false };
+    if let Some(c) = client {
+        crate::rt::rt().spawn(async move { c.logout().await });
+    }
     if let Some(n) = next {
         activate(&n);
     }
     crate::ui::images::clear_cache();
+    true
 }
 
 pub fn update_admin_flag(is_admin: bool) {
@@ -432,5 +457,51 @@ pub fn on_unlocked() {
     seal_unsealed();
     if active().is_none() {
         activate_saved();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// (The build machine is root, whom a folder without write permission doesn't stop: only this thread isn't.)
+    #[test]
+    fn an_account_that_can_not_be_removed_stays() {
+        use std::os::unix::fs::PermissionsExt;
+        unsafe extern "C" {
+            fn setfsuid(uid: u32) -> i32;
+        }
+        unsafe { setfsuid(65534) };
+        let d = std::env::temp_dir().join(format!("jellyctrl-accounts-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("accounts.json");
+        let account = |u: &str| Account { user_id: u.into(), server_url: "https://example.org".into(), ..Default::default() };
+        let mut st = Stored { accounts: vec![account("alice"), account("bob")], ..Default::default() };
+        let alice = st.accounts[0].key();
+        st.active = Some(alice.clone());
+        assert!(persist_to(&p, &st));
+        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o500)).unwrap();
+        assert!(std::fs::write(d.join("x"), "x").is_err(), "nothing can be written here");
+        let on_disk = || crate::intact::load::<Stored>(&p);
+        assert!(!take_out(&p, &mut st, &alice, Some(&alice)));
+        assert_eq!((st.accounts.len(), on_disk().accounts.len()), (2, 2), "here and on disk");
+        assert_eq!(st.active.as_ref(), Some(&alice));
+        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(take_out(&p, &mut st, &alice, Some(&alice)));
+        assert_eq!((st.accounts.len(), on_disk().accounts.len()), (1, 1));
+        assert_eq!(on_disk().active, Some(st.accounts[0].key()), "the next account is in use");
+        // The last one takes the kept copies along; when one can't go (a folder stands for that), it stays.
+        let kept = |n: &str| d.join(format!("accounts.json.unreadable-{n}"));
+        std::fs::write(kept("1"), "x").unwrap();
+        st.accounts.push(account("carol"));
+        let (bob, carol) = (st.accounts[0].key(), st.accounts[1].key());
+        assert!(take_out(&p, &mut st, &carol, Some(&bob)) && kept("1").exists(), "not the last");
+        std::fs::create_dir(kept("2")).unwrap();
+        assert!(!take_out(&p, &mut st, &bob, Some(&bob)));
+        assert_eq!((st.accounts.len(), on_disk().accounts.len()), (1, 1));
+        std::fs::remove_dir(kept("2")).unwrap();
+        assert!(take_out(&p, &mut st, &bob, Some(&bob)));
+        assert!(on_disk().accounts.is_empty() && !kept("1").exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

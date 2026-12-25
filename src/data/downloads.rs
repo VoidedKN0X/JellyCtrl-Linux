@@ -296,9 +296,9 @@ fn state() -> &'static Mutex<State> {
         Mutex::new(State {
             entries: vec![],
             loaded: false,
-            index: Sealed::new(dir().join("index.json")),
+            index: Sealed::new(list_path()),
             pending: vec![],
-            progress: Sealed::new(gtk::glib::user_data_dir().join("jellyctrl").join("offline-progress.json")),
+            progress: Sealed::new(progress_path()),
             current: None,
             clients: HashMap::new(),
             attempts: HashMap::new(),
@@ -368,13 +368,22 @@ fn save_again() -> bool {
     })
 }
 
+pub fn list_path() -> PathBuf {
+    dir().join("index.json")
+}
+
+pub fn progress_path() -> PathBuf {
+    gtk::glib::user_data_dir().join("jellyctrl").join("offline-progress.json")
+}
+
 fn load(s: &mut State, key: &Result<Option<[u8; 32]>, ()>) {
     match s.index.read(key) {
         Read::Ok(b) => {
-            let saved: Vec<Entry> = serde_json::from_slice(&b).unwrap_or_default();
+            let saved: Vec<Entry> = crate::intact::parse(s.index.path(), &b).0;
             // Anything that was mid-download when the app stopped is queued again.
             s.entries = saved
                 .into_iter()
+                .filter(|e| !e.item_id.is_empty())
                 .map(|mut e| {
                     if e.status == Status::Running {
                         e.status = Status::Queued;
@@ -389,7 +398,7 @@ fn load(s: &mut State, key: &Result<Option<[u8; 32]>, ()>) {
         Read::Ok(b) => {
             // Positions from while the file couldn't be read come on top of what it holds.
             let new = std::mem::take(&mut s.pending);
-            s.pending = serde_json::from_slice(&b).unwrap_or_default();
+            s.pending = crate::intact::parse(s.progress.path(), &b).0;
             s.pending.retain(|x: &PendingProgress| !new.iter().any(|n| n.account_key == x.account_key && n.item_id == x.item_id));
             s.pending.extend(new);
         }
@@ -1100,8 +1109,8 @@ async fn flush_progress() {
     let list = accounts::list();
     for p in pending {
         let sent = match list.iter().find(|a| a.key() == p.account_key) {
-            // Signed out: nothing more to do.
-            None => true,
+            // Signed out: nothing more to do. (Unless the list of accounts was damaged: it may be missing from it.)
+            None => crate::intact::complete(&accounts::path()),
             Some(acc) => {
                 // The app lock keeps the sign-in sealed until you unlock: try again later.
                 let Some(client) = accounts::client_for(acc) else { continue };

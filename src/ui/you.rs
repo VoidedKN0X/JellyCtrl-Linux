@@ -321,17 +321,17 @@ fn fill_accounts(win: &Window, body: &gtk::Box) {
                     t("Sign out"),
                     true,
                     move || {
-                        let (w3, key) = (w2.clone(), key.clone());
-                        rt::spawn_local(async move {
-                            let was_active = accounts::active().map(|s| s.account.key()) == Some(key.clone());
-                            crate::data::downloads::forget_progress(&key);
-                            accounts::sign_out(key).await;
-                            if was_active || accounts::active().is_none() {
-                                w3.show_main();
-                            } else {
-                                accounts::changed();
-                            }
-                        });
+                        let was_active = accounts::active().map(|s| s.account.key()) == Some(key.clone());
+                        if !accounts::sign_out(&key) {
+                            w2.toast(t("Still signed in: this couldn't be saved. Is this phone's storage full?"));
+                            return;
+                        }
+                        crate::data::downloads::forget_progress(&key);
+                        if was_active || accounts::active().is_none() {
+                            w2.show_main();
+                        } else {
+                            accounts::changed();
+                        }
                     },
                 );
             });

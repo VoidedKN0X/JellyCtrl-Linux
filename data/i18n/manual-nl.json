@@ -33,5 +33,19 @@
 "Couldn't delete everything, so the app lock stays on. Try again.": "Kon niet alles verwijderen, dus de app-vergrendeling blijft aan. Probeer het opnieuw.",
 "At least {a0} digits, different from your phone's PIN. If you forget it, the only way back in is to sign in again, and the downloads on this phone are deleted.": "Minstens {a0} cijfers, anders dan de pincode van je telefoon. Als je ze vergeet, kun je alleen verder door opnieuw in te loggen, en worden de downloads op deze telefoon gewist.",
 "The PIN can't be recovered, because it encrypts your sign-ins. JellyCtrl will remove every account and server, and delete the downloads and cached pictures kept on this phone. Your Jellyfin server isn't told: this phone stays in its list of devices until you remove it there. If your phone has a screen lock, you'll confirm with it first.": "De pincode kan niet worden hersteld, omdat ze je aanmeldingen versleutelt. JellyCtrl verwijdert elk account en elke server, en wist de downloads en de bewaarde afbeeldingen op deze telefoon. Je Jellyfin-server krijgt daar niets van te horen: deze telefoon blijft in de lijst met apparaten staan tot je hem daar verwijdert. Heeft je telefoon een schermvergrendeling, dan bevestig je eerst daarmee.",
-"Brightness {a0}%": "Helderheid {a0}%"
+"Brightness {a0}%": "Helderheid {a0}%",
+"Something saved couldn't be read": "Iets dat was opgeslagen kon niet gelezen worden",
+"What couldn't be read was not deleted.": "Wat niet gelezen kon worden, is niet verwijderd.",
+"OK": "OK",
+"Settings: some are back to what they were at the start. Check them.": "Instellingen: sommige staan weer zoals in het begin. Kijk ze na.",
+"Saved sign-ins: an account may be missing. Sign in to it again.": "Opgeslagen aanmeldingen: er kan een account ontbreken. Meld je daar opnieuw bij aan.",
+"Downloads: some may be missing in the list.": "Downloads: er kunnen er in de lijst ontbreken.",
+"What you watched offline: some positions may not reach the server.": "Wat je offline hebt bekeken: sommige posities komen misschien niet op de server.",
+"Waiting for the keyring": "Wachten op de sleutelbos",
+"It isn't clear whether the app lock is on, because its file couldn't be read. This phone's keyring knows, and JellyCtrl goes on by itself as soon as it answers.": "Het is niet duidelijk of de app-vergrendeling aanstaat, omdat het bestand ervan niet gelezen kon worden. De sleutelbos van deze telefoon weet het, en JellyCtrl gaat vanzelf verder zodra die antwoordt.",
+"Unlocked, but this couldn't be saved. Is this phone's storage full?": "Ontgrendeld, maar dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
+"Try again": "Opnieuw proberen",
+"App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "App-vergrendeling: wat ervan was opgeslagen, was beschadigd, dus de vergrendeling staat nu uit. Stel opnieuw een pincode in, en meld je opnieuw aan waar de app erom vraagt.",
+"Still signed in: this couldn't be saved. Is this phone's storage full?": "Nog aangemeld: dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
+"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.": "De server stuurde deze wijziging door naar een ander adres ({host}), dus ze is niet uitgevoerd. Controleer het serveradres in JellyCtrl."
 }

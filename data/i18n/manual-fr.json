@@ -33,5 +33,19 @@
 "Couldn't delete everything, so the app lock stays on. Try again.": "Impossible de tout supprimer : le verrouillage reste donc activé. Réessayez.",
 "At least {a0} digits, different from your phone's PIN. If you forget it, the only way back in is to sign in again, and the downloads on this phone are deleted.": "Au moins {a0} chiffres, différent du code PIN du téléphone. Si vous l'oubliez, la seule solution est de vous reconnecter, et les téléchargements sur ce téléphone sont supprimés.",
 "The PIN can't be recovered, because it encrypts your sign-ins. JellyCtrl will remove every account and server, and delete the downloads and cached pictures kept on this phone. Your Jellyfin server isn't told: this phone stays in its list of devices until you remove it there. If your phone has a screen lock, you'll confirm with it first.": "Le code PIN ne peut pas être récupéré, car il chiffre vos connexions. JellyCtrl supprimera tous les comptes et serveurs, ainsi que les téléchargements et images en cache conservés sur ce téléphone. Votre serveur Jellyfin n'en est pas informé : ce téléphone reste dans sa liste d'appareils jusqu'à ce que vous l'y supprimiez. Si votre téléphone a un verrouillage d'écran, vous confirmerez d'abord avec celui-ci.",
-"Brightness {a0}%": "Luminosité {a0} %"
+"Brightness {a0}%": "Luminosité {a0} %",
+"Something saved couldn't be read": "Quelque chose d'enregistré n'a pas pu être lu",
+"What couldn't be read was not deleted.": "Ce qui n'a pas pu être lu n'a pas été supprimé.",
+"OK": "OK",
+"Settings: some are back to what they were at the start. Check them.": "Paramètres : certains sont revenus à leur valeur de départ. Vérifiez-les.",
+"Saved sign-ins: an account may be missing. Sign in to it again.": "Connexions enregistrées : un compte peut manquer. Reconnectez-vous à celui-ci.",
+"Downloads: some may be missing in the list.": "Téléchargements : il peut en manquer dans la liste.",
+"What you watched offline: some positions may not reach the server.": "Ce que vous avez regardé hors ligne : certaines positions n'arriveront peut-être pas au serveur.",
+"Waiting for the keyring": "En attente du trousseau",
+"It isn't clear whether the app lock is on, because its file couldn't be read. This phone's keyring knows, and JellyCtrl goes on by itself as soon as it answers.": "Impossible de savoir si le verrouillage de l'appli est activé, car son fichier n'a pas pu être lu. Le trousseau de ce téléphone le sait, et JellyCtrl continue tout seul dès qu'il répond.",
+"Unlocked, but this couldn't be saved. Is this phone's storage full?": "Déverrouillé, mais cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
+"Try again": "Réessayer",
+"App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "Verrouillage de l'appli : ses données étaient abîmées, le verrouillage est donc désactivé. Choisissez de nouveau un code PIN et reconnectez-vous là où l'appli le demande.",
+"Still signed in: this couldn't be saved. Is this phone's storage full?": "Toujours connecté : impossible d'enregistrer. Le stockage de ce téléphone est-il plein ?",
+"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.": "Le serveur a renvoyé cette modification vers une autre adresse ({host}), elle n'a donc pas été effectuée. Vérifiez l'adresse du serveur dans JellyCtrl."
 }

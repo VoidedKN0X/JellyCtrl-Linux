@@ -33,5 +33,19 @@
 "Couldn't delete everything, so the app lock stays on. Try again.": "Es konnte nicht alles gelöscht werden, deshalb bleibt die App-Sperre an. Versuche es noch einmal.",
 "At least {a0} digits, different from your phone's PIN. If you forget it, the only way back in is to sign in again, and the downloads on this phone are deleted.": "Mindestens {a0} Ziffern, anders als die PIN deines Handys. Wenn du sie vergisst, kommst du nur weiter, indem du dich neu anmeldest, und die Downloads auf diesem Handy werden gelöscht.",
 "The PIN can't be recovered, because it encrypts your sign-ins. JellyCtrl will remove every account and server, and delete the downloads and cached pictures kept on this phone. Your Jellyfin server isn't told: this phone stays in its list of devices until you remove it there. If your phone has a screen lock, you'll confirm with it first.": "Die PIN kann nicht wiederhergestellt werden, da sie deine Anmeldungen verschlüsselt. JellyCtrl entfernt alle Konten und Server und löscht die Downloads und zwischengespeicherten Bilder auf diesem Handy. Dein Jellyfin-Server erfährt davon nichts: Dieses Handy bleibt dort in der Geräteliste, bis du es entfernst. Wenn dein Handy eine Displaysperre hat, bestätigst du zuerst damit.",
-"Brightness {a0}%": "Helligkeit {a0} %"
+"Brightness {a0}%": "Helligkeit {a0} %",
+"Something saved couldn't be read": "Etwas Gespeichertes konnte nicht gelesen werden",
+"What couldn't be read was not deleted.": "Was nicht gelesen werden konnte, wurde nicht gelöscht.",
+"OK": "OK",
+"Settings: some are back to what they were at the start. Check them.": "Einstellungen: Einige sind wieder wie am Anfang. Prüfe sie.",
+"Saved sign-ins: an account may be missing. Sign in to it again.": "Gespeicherte Anmeldungen: Ein Konto kann fehlen. Melde dich dort erneut an.",
+"Downloads: some may be missing in the list.": "Downloads: In der Liste können einige fehlen.",
+"What you watched offline: some positions may not reach the server.": "Was du offline angesehen hast: Einige Positionen erreichen den Server vielleicht nicht.",
+"Waiting for the keyring": "Warten auf den Schlüsselbund",
+"It isn't clear whether the app lock is on, because its file couldn't be read. This phone's keyring knows, and JellyCtrl goes on by itself as soon as it answers.": "Es ist unklar, ob die App-Sperre an ist, weil ihre Datei nicht gelesen werden konnte. Der Schlüsselbund dieses Telefons weiß es, und JellyCtrl macht von selbst weiter, sobald er antwortet.",
+"Unlocked, but this couldn't be saved. Is this phone's storage full?": "Entsperrt, aber das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
+"Try again": "Erneut versuchen",
+"App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "App-Sperre: Was sie gespeichert hatte, war beschädigt, deshalb ist die Sperre jetzt aus. Lege wieder eine PIN fest und melde dich erneut an, wo die App danach fragt.",
+"Still signed in: this couldn't be saved. Is this phone's storage full?": "Noch angemeldet: Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
+"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.": "Der Server hat diese Änderung an eine andere Adresse ({host}) weitergeleitet, deshalb wurde sie nicht ausgeführt. Prüfe die Serveradresse in JellyCtrl."
 }

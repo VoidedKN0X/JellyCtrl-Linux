@@ -35,13 +35,24 @@ impl Sealed {
         Self { path, unreadable: false, silent: false, unsaved: AtomicBool::new(false) }
     }
 
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
     /// `key` is the keyring's answer for the data key ([keys::DATA]): asked by the caller, who may hold
     /// other things up while waiting for it.
     pub fn read(&mut self, key: &Result<Option<[u8; 32]>, ()>) -> Read {
         self.silent = false;
-        let Ok(bytes) = std::fs::read(&self.path) else {
-            self.unreadable = false;
-            return Read::Missing;
+        let bytes = match crate::intact::bytes(&self.path) {
+            Ok(Some(b)) => b,
+            Ok(None) => {
+                self.unreadable = false;
+                return Read::Missing;
+            }
+            Err(_) => {
+                self.unreadable = true;
+                return Read::Unreadable;
+            }
         };
         let r = if let Some(body) = bytes.strip_prefix(MAGIC) {
             match key.map(|k| k.and_then(|k| keys::open(&k, body))) {
@@ -77,9 +88,6 @@ impl Sealed {
         if self.unreadable {
             return false;
         }
-        if let Some(d) = self.path.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
         let data = match keys::get_within(keys::DATA, true, std::time::Duration::from_secs(5)) {
             Ok(Some(k)) => {
                 let mut v = MAGIC.to_vec();
@@ -90,14 +98,17 @@ impl Sealed {
             // No answer: never written unencrypted for that, but saved again later ([Self::unsaved]).
             Err(()) => return false,
         };
-        let tmp = self.path.with_extension("tmp");
-        std::fs::write(&tmp, data).is_ok() && std::fs::rename(&tmp, &self.path).is_ok()
+        crate::intact::write(&self.path, &data).is_ok()
     }
 
-    /// "Start empty": the file that can't be opened is renamed to `<name>.unreadable`, not deleted.
+    /// "Start empty": the file that can't be opened is renamed to `<name>.unreadable` (-2, -3, ...), not deleted.
     pub fn set_aside(&mut self) -> bool {
-        let mut aside = self.path.clone().into_os_string();
-        aside.push(".unreadable");
+        let name = |n: u32| {
+            let mut p = self.path.clone().into_os_string();
+            p.push(if n < 2 { ".unreadable".into() } else { format!(".unreadable-{n}") });
+            PathBuf::from(p)
+        };
+        let Some(aside) = (1..1000).map(name).find(|p| !p.exists()) else { return false };
         if !self.path.exists() || std::fs::rename(&self.path, aside).is_ok() {
             self.unreadable = false;
             return true;
