@@ -17,6 +17,7 @@ macro_rules! hook {
 
 mod api;
 mod data;
+mod direct;
 mod haptic;
 mod i18n;
 mod intact;
@@ -95,6 +96,8 @@ pub async fn keyring_open() -> Option<oo7::Keyring> {
 }
 
 fn main() -> gtk::glib::ExitCode {
+    // First of all: nothing else runs yet.
+    direct::keep();
     tracing_subscriber::fmt()
         // Quiet by default: warnings and errors only (RUST_LOG=jellyctrl=debug for more).
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()))

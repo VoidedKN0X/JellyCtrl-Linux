@@ -158,6 +158,7 @@ fn new_playbin() -> Option<gst::Element> {
     // The token as a header (never in the address), and only for the signed-in server.
     pb.connect("source-setup", false, |args| {
         let src = args[1].get::<gst::Element>().ok()?;
+        crate::direct::source(&src);
         if src.find_property("extra-headers").is_some() && src.find_property("location").is_some() {
             let uri: Option<String> = src.property("location");
             if let (Some(u), Some(c)) = (uri, AUTH.lock().ok().and_then(|a| a.clone())) {

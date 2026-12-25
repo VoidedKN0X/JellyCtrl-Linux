@@ -166,6 +166,11 @@ impl Engine {
             sink.clone()
         };
         playbin.set_property("video-sink", &video_sink);
+        // (Every element: subtitles of their own have a source of their own.)
+        playbin.connect("element-setup", false, |args| {
+            crate::direct::source(&args[1].get::<gst::Element>().ok()?);
+            None
+        });
         // A deep network buffer: up to 30 s (at most 96 MB) of the stream is kept ahead, so a
         // Wi-Fi hiccup or a connection that has to be made again doesn't stop the picture. The
         // default (2 s, 2 MB: about 1 s of an 18 Mbit/s film) ran dry several times a minute.
