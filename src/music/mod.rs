@@ -240,7 +240,7 @@ fn on_message(msg: &gst::Message) {
         MessageView::StreamStart(_) => {
             if ADVANCED.swap(false, Ordering::SeqCst) {
                 with(|m| {
-                    m.hand.place.follows();
+                    m.hand.follows();
                     if let Some(n) = next_index(m.index, m.queue.len(), m.repeat) {
                         m.index = n;
                     }
