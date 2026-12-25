@@ -357,6 +357,9 @@ impl Engine {
 
     /// For tests: what Hand does when a seek doesn't end.
     pub fn test_again(&self) {
+        // (There the seek that waits holds the place meanwhile.)
+        let ms = self.state().position_ms;
+        self.starting.replace(self.hand.borrow().as_ref().map(|h| h.place.jump(ms)));
         self.run(|pb| {
             let _ = pb.set_state(gst::State::Ready);
             let _ = pb.set_state(gst::State::Paused);
@@ -527,6 +530,8 @@ impl Engine {
                     if self.restart_at(ms) {
                         return;
                     }
+                    // (The picture from there is the first one to show, also when it stays paused.)
+                    self.set_show_preroll(true);
                     let speed = self.state.borrow().speed;
                     self.seek(speed, ms);
                     return;
@@ -540,6 +545,9 @@ impl Engine {
                     self.gate.open();
                     return;
                 };
+                // Nothing from before the seek gets through the gate: the first picture is the right one, and is shown
+                // also when it stays paused (setting this once it's there would be too late for it).
+                self.set_show_preroll(true);
                 self.starting.replace(self.hand.borrow().as_ref().map(|h| h.place.jump(ms)));
                 self.seek_since.set(mono_ms());
                 let (gate, speed) = (self.gate.clone(), self.state.borrow().speed);
