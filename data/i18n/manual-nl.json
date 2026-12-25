@@ -47,5 +47,11 @@
 "Try again": "Opnieuw proberen",
 "App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "App-vergrendeling: wat ervan was opgeslagen, was beschadigd, dus de vergrendeling staat nu uit. Stel opnieuw een pincode in, en meld je opnieuw aan waar de app erom vraagt.",
 "Still signed in: this couldn't be saved. Is this phone's storage full?": "Nog aangemeld: dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
-"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.": "De server stuurde deze wijziging door naar een ander adres ({host}), dus ze is niet uitgevoerd. Controleer het serveradres in JellyCtrl."
+"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.": "De server stuurde deze wijziging door naar een ander adres ({host}), dus ze is niet uitgevoerd. Controleer het serveradres in JellyCtrl.",
+"Files that aren't in the list": "Bestanden die niet in de lijst staan",
+"Remove these files?": "Deze bestanden verwijderen?",
+"They take up {size}. They belong to downloads that are no longer in the list, so JellyCtrl can't play them. To get one back instead, download its title again.": "Ze nemen {size} in. Ze horen bij downloads die niet meer in de lijst staan, dus JellyCtrl kan ze niet afspelen. Wil je er een terug, download de titel dan opnieuw.",
+"Not every file could be removed. Try again.": "Niet elk bestand kon worden verwijderd. Probeer het opnieuw.",
+"{n} file, {size}": "{n} bestand, {size}",
+"{n} files, {size}": "{n} bestanden, {size}"
 }

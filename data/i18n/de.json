@@ -799,5 +799,11 @@
 "Unlocked, but this couldn't be saved. Is this phone's storage full?": "Entsperrt, aber das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
 "App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "App-Sperre: Was sie gespeichert hatte, war beschädigt, deshalb ist die Sperre jetzt aus. Lege wieder eine PIN fest und melde dich erneut an, wo die App danach fragt.",
 "Still signed in: this couldn't be saved. Is this phone's storage full?": "Noch angemeldet: Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
-"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.": "Der Server hat diese Änderung an eine andere Adresse ({host}) weitergeleitet, deshalb wurde sie nicht ausgeführt. Prüfe die Serveradresse in JellyCtrl."
+"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.": "Der Server hat diese Änderung an eine andere Adresse ({host}) weitergeleitet, deshalb wurde sie nicht ausgeführt. Prüfe die Serveradresse in JellyCtrl.",
+"Files that aren't in the list": "Dateien, die nicht in der Liste stehen",
+"Remove these files?": "Diese Dateien entfernen?",
+"They take up {size}. They belong to downloads that are no longer in the list, so JellyCtrl can't play them. To get one back instead, download its title again.": "Sie belegen {size}. Sie gehören zu Downloads, die nicht mehr in der Liste stehen, daher kann JellyCtrl sie nicht abspielen. Um einen zurückzubekommen, lade den Titel erneut herunter.",
+"Not every file could be removed. Try again.": "Nicht jede Datei konnte entfernt werden. Versuche es erneut.",
+"{n} file, {size}": "{n} Datei, {size}",
+"{n} files, {size}": "{n} Dateien, {size}"
 }

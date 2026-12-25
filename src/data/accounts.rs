@@ -404,32 +404,41 @@ pub fn seal_unsealed() {
 /// key is gone for good stays as it is: nothing can open it, with the lock or without.)
 #[must_use]
 pub fn reencrypt_tokens(seal: bool) -> bool {
-    let active = with(|s| s.active.clone());
-    let mut updated = list();
+    // (Tokens are encrypted without holding the list: when it changed meanwhile, once more with the new one.)
+    (0..5).find_map(|_| reencrypt_once(seal)).unwrap_or(false)
+}
+
+/// None: the list of accounts changed while this was busy, and nothing was saved.
+fn reencrypt_once(seal: bool) -> Option<bool> {
+    let (active, was) = with(|s| (s.active.clone(), s.stored.accounts.clone()));
+    let mut updated = was.clone();
     for a in updated.iter_mut() {
         let Some(token) = token_of(a, active.as_ref()) else {
             match keys::decrypt_secret(&a.token_enc) {
                 Ok(p) if !lock::is_sealed(p.as_deref().unwrap_or_default()) => continue,
-                _ => return false,
+                _ => return Some(false),
             }
         };
         match if seal { store_token(&token) } else { keys::encrypt_secret(&token) } {
             Ok(e) => a.token_enc = e,
-            Err(_) => return false,
+            Err(_) => return Some(false),
         }
     }
     with(|s| {
+        if s.stored.accounts != was {
+            return None;
+        }
         let before = std::mem::replace(&mut s.stored.accounts, updated);
         if !persist(&s.stored) {
             s.stored.accounts = before;
-            return false;
+            return Some(false);
         }
         if let Some(cur) = s.active.as_mut() {
             if let Some(a) = s.stored.accounts.iter().find(|a| a.key() == cur.account.key()) {
                 cur.account = a.clone();
             }
         }
-        true
+        Some(true)
     })
 }
 

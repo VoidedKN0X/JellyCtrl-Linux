@@ -20,6 +20,7 @@ use gst::prelude::*;
 use gtk::gdk;
 use gtk::glib;
 
+use crate::music::place::Place;
 use super::resolver::{ExternalSub, SubSelection};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -70,6 +71,8 @@ struct Start {
 
 pub struct Engine {
     playbin: gst::Element,
+    /// Asked off the main loop: the answer comes from the sound output, which may hang.
+    place: Place,
     /// The gtk4paintablesink (inside glsinkbin when there's GL).
     sink: gst::Element,
     paintable: gdk::Paintable,
@@ -181,9 +184,11 @@ impl Engine {
             // Closed: stop for good (off the main loop too).
             let _ = pb.set_state(gst::State::Null);
         })?;
+        let place = Place::new(&playbin).ok_or_else(|| anyhow::anyhow!("thread"))?;
         let (stx, srx) = async_channel::unbounded::<Start>();
         let e = Rc::new(Engine {
             playbin,
+            place,
             sink: sink.clone(),
             paintable,
             state: RefCell::new(EngineState { speed: 1.0, ..Default::default() }),
@@ -384,11 +389,11 @@ impl Engine {
 
     pub fn state(&self) -> EngineState {
         let mut s = self.state.borrow().clone();
-        if let Some(p) = self.playbin.query_position::<gst::ClockTime>() {
-            s.position_ms = p.mseconds() as i64;
+        if let Some(p) = self.place.position(s.play_when_ready && !s.buffering && !s.ended) {
+            s.position_ms = p;
         }
-        if let Some(d) = self.playbin.query_duration::<gst::ClockTime>() {
-            s.duration_ms = d.mseconds() as i64;
+        if let Some(d) = self.place.duration() {
+            s.duration_ms = d;
         }
         if let Some(p) = self.pending_seek.get().or(self.seeking_to.get()) {
             s.position_ms = p;
@@ -435,8 +440,10 @@ impl Engine {
         let offset = self.delay_ms.get() * 1_000_000;
         let starts = self.starts.clone();
         let gate = self.gate.clone();
+        let other = self.place.other();
         self.run(move |pb| {
             let _ = pb.set_state(gst::State::Null);
+            drop(other);
             gate.stopped();
             let (done, wait) = std::sync::mpsc::channel();
             if starts.send_blocking(Start { generation, uri, suburi, flags, offset, done }).is_ok() {
@@ -513,7 +520,11 @@ impl Engine {
                     self.seeking_to.set(Some(ms));
                     self.seek_since.set(mono_ms());
                     let speed = self.state.borrow().speed;
-                    self.run(move |pb| seek(pb, speed, ms));
+                    let jump = self.place.jump(ms);
+                    self.run(move |pb| {
+                        seek(pb, speed, ms);
+                        drop(jump);
+                    });
                     return;
                 }
                 self.state.borrow_mut().buffering = false;
@@ -634,7 +645,11 @@ impl Engine {
         let speed = self.state.borrow().speed;
         self.seeking_to.set(Some(ms));
         self.seek_since.set(mono_ms());
-        self.run(move |pb| seek(pb, speed, ms));
+        let jump = self.place.jump(ms);
+        self.run(move |pb| {
+            seek(pb, speed, ms);
+            drop(jump);
+        });
         self.update_target();
         self.changed();
     }
@@ -643,9 +658,15 @@ impl Engine {
         self.state.borrow_mut().speed = speed;
         // Still starting: the start seek takes the speed along.
         if self.pending_seek.get().is_none() {
-            let at = self.seeking_to.get().or_else(|| self.playbin.query_position::<gst::ClockTime>().map(|p| p.mseconds() as i64));
+            // (While it plays, with the time since it was last heard; else it would go back a little.)
+            let going = { let s = self.state.borrow(); s.play_when_ready && !s.buffering && !s.ended };
+            let at = self.seeking_to.get().or_else(|| self.place.position(going));
             if let Some(ms) = at.filter(|ms| !self.restart_at(*ms)) {
-                self.run(move |pb| seek(pb, speed, ms));
+                let jump = self.place.jump(ms);
+                self.run(move |pb| {
+                    seek(pb, speed, ms);
+                    drop(jump);
+                });
             }
         }
         self.changed();

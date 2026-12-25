@@ -10,6 +10,7 @@ use crate::ui::window::Window;
 /// Plays confetti with `text` in a bubble at the top. It never changes anything.
 pub fn fire(text: &str) {
     let Some(win) = Window::current() else { return };
+    crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
     let layer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     layer.set_can_target(false);
     let confetti = gtk::Fixed::new();

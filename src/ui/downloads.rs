@@ -325,6 +325,25 @@ pub fn open(win: &Window) {
     list.set_margin_top(8);
     let col = widgets::column();
     col.append(&list);
+    // What a damaged list left behind: named here, never removed by itself.
+    let strays = adw::ActionRow::builder().title(t("Files that aren't in the list")).title_lines(0).subtitle_lines(0).build();
+    let remove = gtk::Button::builder().label(t("Remove")).css_classes(["flat", "error"]).valign(gtk::Align::Center).build();
+    strays.add_suffix(&remove);
+    let strays_box = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list", "group-body"]).margin_top(16).visible(false).build();
+    strays_box.append(&strays);
+    col.append(&strays_box);
+    {
+        let w = win.clone();
+        remove.connect_clicked(move |_| {
+            let size: i64 = downloads::strays().unwrap_or_default().iter().map(|x| x.1).sum();
+            let w2 = w.clone();
+            widgets::confirm(&w, t("Remove these files?"), Some(&f("They take up {size}. They belong to downloads that are no longer in the list, so JellyCtrl can't play them. To get one back instead, download its title again.", &[("size", &fmt::bytes(size))])), t("Remove"), true, move || {
+                if !downloads::remove_strays() {
+                    w2.toast(t("Not every file could be removed. Try again."));
+                }
+            });
+        });
+    }
     stack.add_named(&widgets::loading(), Some("loading"));
     stack.add_named(&widgets::scroll(&col), Some("list"));
     stack.add_named(&widgets::empty("folder-download-symbolic", t("Nothing downloaded"), Some(t("Download a film, an episode, a whole season or an album to watch it without a connection."))), Some("empty"));
@@ -344,8 +363,18 @@ pub fn open(win: &Window) {
                 return;
             }
             let mut entries = downloads::entries();
-            used.set_visible(!entries.is_empty());
+            let left = downloads::strays().unwrap_or_default();
+            strays_box.set_visible(!left.is_empty());
+            strays.set_subtitle(&p("{n} file, {size}", "{n} files, {size}", left.len() as i64, &[("size", &fmt::bytes(left.iter().map(|x| x.1).sum()))]));
+            used.set_visible(!entries.is_empty() || !left.is_empty());
             used.set_label(&fmt::bytes(downloads::used_bytes()));
+            list.set_visible(!entries.is_empty());
+            if entries.is_empty() && !left.is_empty() {
+                last.replace(vec![]);
+                list.remove_all();
+                stack.set_visible_child_name("list");
+                return;
+            }
             if entries.is_empty() {
                 stack.set_visible_child_name("empty");
                 return;

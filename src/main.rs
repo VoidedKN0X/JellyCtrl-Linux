@@ -17,6 +17,7 @@ macro_rules! hook {
 
 mod api;
 mod data;
+mod haptic;
 mod i18n;
 mod intact;
 mod music;

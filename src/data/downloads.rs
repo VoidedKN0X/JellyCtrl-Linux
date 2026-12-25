@@ -613,6 +613,36 @@ pub fn used_bytes() -> i64 {
     std::fs::read_dir(dir()).map(|d| d.filter_map(|e| e.ok()).filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len() as i64).sum()).unwrap_or(0)
 }
 
+/// Files in the downloads folder that no download in the list belongs to: what's left when the list was damaged or
+/// started empty. (Only names that JellyCtrl gives.) None while the list can't be read.
+pub fn strays() -> Option<Vec<(PathBuf, i64)>> {
+    ensure();
+    with(|s| {
+        if !s.loaded || s.index.unreadable {
+            return None;
+        }
+        let d = std::fs::read_dir(dir()).ok()?;
+        Some(d.flatten().filter(|f| not_listed(&s.entries, &f.file_name().to_string_lossy())).filter_map(|f| Some((f.path(), f.metadata().ok().filter(|m| m.is_file())?.len() as i64))).collect())
+    })
+}
+
+fn not_listed(entries: &[Entry], name: &str) -> bool {
+    let Some((base, _)) = name.split_once('.') else { return false };
+    let ours = base.len() == 32 && base.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
+    ours && !entries.iter().any(|e| {
+        let own = |n: &str| n.split_once('.').map_or(n, |(b, _)| b) == base;
+        local_base_name(&e.item_id) == base || own(&e.file_name) || e.poster_file.as_deref().is_some_and(own) || e.subtitles.iter().any(|x| own(&x.file_name))
+    })
+}
+
+/// Removes those files; only when the user asked. False: some are still there.
+pub fn remove_strays() -> bool {
+    // (Looked up again: something may have come into the list since the question.)
+    let ok = strays().is_some_and(|l| l.iter().filter(|(p, _)| std::fs::remove_file(p).is_err()).count() == 0);
+    emit(Event::Changed);
+    ok
+}
+
 /// The downloaded file of `item_id`, when it's complete.
 pub fn local_file(item_id: &str) -> Option<PathBuf> {
     let e = find(item_id).filter(|e| e.status == Status::Done)?;
@@ -1216,6 +1246,19 @@ mod tests {
         assert_eq!(plan::progress_update(&p(10)), None);
         assert_eq!(plan::progress_update(&p(500)), Some((500, false)));
         assert_eq!(plan::progress_update(&p(950)), Some((0, true)));
+    }
+
+    #[test]
+    fn only_files_without_a_download_are_strays() {
+        let (a, b) = (local_base_name("a"), local_base_name("b"));
+        let old = "0123456789abcdef0123456789abcdef";
+        let e = Entry { item_id: "a".into(), file_name: format!("{a}.mkv"), poster_file: Some(format!("{old}.jpg")), ..Default::default() };
+        let l = [e];
+        for n in [format!("{a}.mkv"), format!("{a}.1500k.part"), format!("{a}.sub2.srt"), format!("{old}.jpg"), "index.json".into(), "index.json.unreadable-20261225-125000".into(), "holiday.mkv".into(), "noname".into()] {
+            assert!(!not_listed(&l, &n), "{n}");
+        }
+        assert!(not_listed(&l, &format!("{b}.mkv")) && not_listed(&l, &format!("{b}.sub1.srt")));
+        assert!(not_listed(&[], &format!("{a}.mkv")));
     }
 
     #[test]

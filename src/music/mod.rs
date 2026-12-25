@@ -9,6 +9,8 @@
 //! token goes in a request header, and only to the signed-in server. Music keeps its own copy of
 //! the sign-in, so it carries on while JellyCtrl is locked.
 
+mod hand;
+pub mod place;
 mod mpris;
 mod ui;
 
@@ -28,6 +30,7 @@ use crate::data::{accounts, prefs};
 use crate::i18n::{f, t};
 use crate::rt;
 use crate::ui::window::Window;
+use hand::Hand;
 
 pub use ui::{mini_player, open_now_playing, open_panel};
 
@@ -85,7 +88,9 @@ impl State {
 }
 
 struct Music {
+    /// Only to ask for the position; everything it's told goes through `hand`.
     playbin: gst::Element,
+    hand: Hand,
     _bus: gst::bus::BusWatchGuard,
     queue: Vec<Entry>,
     /// The order before shuffling, to go back to.
@@ -98,6 +103,8 @@ struct Music {
     buffering: bool,
     ended: bool,
     reported: Option<String>,
+    /// Songs that couldn't be played one after the other: the first one's place in the queue, and how many.
+    failed: Option<(usize, u32)>,
     last_report: i64,
     tick: Option<glib::SourceId>,
 }
@@ -190,6 +197,7 @@ fn ensure() -> bool {
         toast(t("This item can't be played"));
         return false;
     };
+    let Some(hand) = Hand::new(&pb) else { return false };
     let bus = pb.bus().expect("bus");
     let Ok(guard) = bus.add_watch_local(|_, msg| {
         on_message(msg);
@@ -201,6 +209,7 @@ fn ensure() -> bool {
     M.with(|m| {
         m.replace(Some(Music {
             playbin: pb,
+            hand,
             _bus: guard,
             queue: vec![],
             original: None,
@@ -211,6 +220,7 @@ fn ensure() -> bool {
             buffering: false,
             ended: false,
             reported: None,
+            failed: None,
             last_report: 0,
             tick: None,
         }))
@@ -221,11 +231,16 @@ fn ensure() -> bool {
 
 fn on_message(msg: &gst::Message) {
     use gst::MessageView;
+    // Another song was asked for: what is still said is about the one before.
+    if with(|m| m.hand.between()).unwrap_or(true) {
+        return;
+    }
     let ours = M.with(|x| x.borrow().as_ref().is_some_and(|mm| msg.src().is_some_and(|s| s == mm.playbin.upcast_ref::<gst::Object>())));
     match msg.view() {
         MessageView::StreamStart(_) => {
             if ADVANCED.swap(false, Ordering::SeqCst) {
                 with(|m| {
+                    m.hand.place.follows();
                     if let Some(n) = next_index(m.index, m.queue.len(), m.repeat) {
                         m.index = n;
                     }
@@ -239,7 +254,7 @@ fn on_message(msg: &gst::Message) {
             with(|m| {
                 m.ended = true;
                 m.playing = false;
-                let _ = m.playbin.set_state(gst::State::Paused);
+                m.hand.set_state(gst::State::Paused);
             });
             set_running(false);
             notify();
@@ -249,13 +264,13 @@ fn on_message(msg: &gst::Message) {
             with(|m| {
                 if pct < 100 {
                     if !m.buffering && m.playing {
-                        let _ = m.playbin.set_state(gst::State::Paused);
+                        m.hand.set_state(gst::State::Paused);
                     }
                     m.buffering = true;
                 } else {
                     m.buffering = false;
                     if m.playing {
-                        let _ = m.playbin.set_state(gst::State::Playing);
+                        m.hand.set_state(gst::State::Playing);
                     }
                 }
             });
@@ -267,20 +282,51 @@ fn on_message(msg: &gst::Message) {
                 notify();
             }
         }
+        // A jump is done: the position shown is the new one, also while paused.
+        MessageView::AsyncDone(_) if ours => {
+            // (It plays.)
+            with(|m| m.failed = None);
+            notify();
+        }
         MessageView::Error(e) => {
             tracing::warn!("music: {}", e.error());
             toast(t("This item can't be played"));
             // Skip a song that can't be played; stop at the end of the queue.
             let cur = with(|m| m.index).unwrap_or(0);
             let next = with(|m| next_index(m.index, m.queue.len(), if m.repeat == Repeat::One { Repeat::Off } else { m.repeat })).flatten();
+            // (It was about the song that would have followed.)
+            let ahead = ADVANCED.swap(false, Ordering::SeqCst);
+            let (first, n) = with(|m| {
+                let (first, n) = m.failed.unwrap_or((next.filter(|_| ahead).unwrap_or(cur), 0));
+                m.failed = Some((first, n + 1));
+                (first, n + 1)
+            })
+            .unwrap_or((cur, 1));
             match next {
-                Some(i) if i != cur => load(i, true),
-                _ => stop(),
+                Some(i) if i != cur && n < FAILS => load(i, true),
+                _ if n < FAILS => stop(),
+                // One after the other: it isn't the songs, it's the server or the connection. The queue stays, and
+                // playing goes on where it stopped.
+                _ => {
+                    report_stop();
+                    with(|m| {
+                        m.failed = None;
+                        m.index = first.min(m.queue.len().saturating_sub(1));
+                        m.playing = false;
+                        m.ended = true;
+                        m.hand.set_state(gst::State::Ready);
+                    });
+                    set_running(false);
+                    notify();
+                }
             }
         }
         _ => {}
     }
 }
+
+/// After this many songs in a row that can't be played it stops instead of trying the next.
+const FAILS: u32 = 3;
 
 fn next_index(index: usize, len: usize, repeat: Repeat) -> Option<usize> {
     if len == 0 {
@@ -308,9 +354,7 @@ fn load(index: usize, play: bool) {
         m.ended = false;
         m.playing = play;
         m.buffering = false;
-        let _ = m.playbin.set_state(gst::State::Ready);
-        m.playbin.set_property("uri", &e.uri);
-        let _ = m.playbin.set_state(if play { gst::State::Playing } else { gst::State::Paused });
+        m.hand.load(e.uri.clone(), if play { gst::State::Playing } else { gst::State::Paused });
         true
     })
     .unwrap_or(false);
@@ -338,17 +382,17 @@ fn track_started() {
     notify();
 }
 
-/// The current play position in milliseconds.
+/// The current play position in milliseconds. (Never asked of the player here: a sound service that hangs would hold
+/// the whole app.)
 pub fn position_ms() -> i64 {
-    with(|m| m.playbin.query_position::<gst::ClockTime>().map(|p| p.mseconds() as i64)).flatten().unwrap_or(0)
+    with(|m| m.hand.place.position(m.playing && !m.buffering && !m.ended)).flatten().unwrap_or(0)
 }
 
 fn duration_ms() -> i64 {
     with(|m| {
-        m.playbin
-            .query_duration::<gst::ClockTime>()
-            .map(|d| d.mseconds() as i64)
-            .filter(|d| *d > 0)
+        m.hand
+            .place
+            .duration()
             .or_else(|| m.queue.get(m.index).and_then(|e| e.item.run_time_ticks).map(ticks_to_ms))
     })
     .flatten()
@@ -456,8 +500,8 @@ pub fn state() -> State {
             index: m.index,
             shuffle: m.original.is_some(),
             repeat: m.repeat,
-            volume: (m.playbin.property::<f64>("volume") * 100.0).round() as i32,
-            muted: m.playbin.property::<bool>("mute"),
+            volume: m.hand.volume().0,
+            muted: m.hand.volume().1,
         }
     })
 }
@@ -607,7 +651,7 @@ pub fn stop() {
     report_stop();
     let m = M.with(|m| m.borrow_mut().take());
     if let Some(m) = m {
-        let _ = m.playbin.set_state(gst::State::Null);
+        // (Dropping `m` ends the sound, on its own thread.)
         if let Some(id) = m.tick {
             id.remove();
         }
@@ -684,7 +728,7 @@ pub fn set_playing(playing: bool) {
     with(|m| {
         m.playing = playing;
         if !m.buffering || !playing {
-            let _ = m.playbin.set_state(if playing { gst::State::Playing } else { gst::State::Paused });
+            m.hand.set_state(if playing { gst::State::Playing } else { gst::State::Paused });
         }
     });
     if playing {
@@ -702,7 +746,7 @@ pub fn toggle() {
 }
 
 pub fn seek_to(ms: i64) {
-    let ok = with(|m| m.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_mseconds(ms.max(0) as u64)).is_ok());
+    let ok = with(|m| m.hand.seek(ms));
     if ok.is_some() {
         progress(true);
         notify();
@@ -828,21 +872,21 @@ pub fn cycle_repeat() {
 
 /// 0..=100.
 pub fn set_volume(v: i32) {
-    with(|m| m.playbin.set_property("volume", (v.clamp(0, 100) as f64) / 100.0));
+    with(|m| m.hand.set_volume((v.clamp(0, 100) as f64) / 100.0));
     notify();
 }
 
 pub fn volume() -> i32 {
-    with(|m| (m.playbin.property::<f64>("volume") * 100.0).round() as i32).unwrap_or(100)
+    with(|m| m.hand.volume().0).unwrap_or(100)
 }
 
 pub fn set_muted(on: bool) {
-    with(|m| m.playbin.set_property("mute", on));
+    with(|m| m.hand.set_muted(on));
     notify();
 }
 
 pub fn muted() -> bool {
-    with(|m| m.playbin.property::<bool>("mute")).unwrap_or(false)
+    with(|m| m.hand.volume().1).unwrap_or(false)
 }
 
 /// The id of the song playing, if any.

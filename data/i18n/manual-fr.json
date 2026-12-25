@@ -47,5 +47,11 @@
 "Try again": "Réessayer",
 "App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "Verrouillage de l'appli : ses données étaient abîmées, le verrouillage est donc désactivé. Choisissez de nouveau un code PIN et reconnectez-vous là où l'appli le demande.",
 "Still signed in: this couldn't be saved. Is this phone's storage full?": "Toujours connecté : impossible d'enregistrer. Le stockage de ce téléphone est-il plein ?",
-"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.": "Le serveur a renvoyé cette modification vers une autre adresse ({host}), elle n'a donc pas été effectuée. Vérifiez l'adresse du serveur dans JellyCtrl."
+"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.": "Le serveur a renvoyé cette modification vers une autre adresse ({host}), elle n'a donc pas été effectuée. Vérifiez l'adresse du serveur dans JellyCtrl.",
+"Files that aren't in the list": "Fichiers absents de la liste",
+"Remove these files?": "Supprimer ces fichiers ?",
+"They take up {size}. They belong to downloads that are no longer in the list, so JellyCtrl can't play them. To get one back instead, download its title again.": "Ils occupent {size}. Ils viennent de téléchargements qui ne sont plus dans la liste, donc JellyCtrl ne peut pas les lire. Pour en récupérer un, téléchargez à nouveau le titre.",
+"Not every file could be removed. Try again.": "Certains fichiers n'ont pas pu être supprimés. Réessayez.",
+"{n} file, {size}": "{n} fichier, {size}",
+"{n} files, {size}": "{n} fichiers, {size}"
 }

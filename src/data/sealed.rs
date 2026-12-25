@@ -94,9 +94,9 @@ impl Sealed {
                 v.extend(keys::seal(&k, plain));
                 v
             }
-            Ok(None) => plain.to_vec(),
-            // No answer: never written unencrypted for that, but saved again later ([Self::unsaved]).
-            Err(()) => return false,
+            // No answer, or a key that can't be used: never written unencrypted for that, but saved again later
+            // ([Self::unsaved]).
+            Ok(None) | Err(()) => return false,
         };
         crate::intact::write(&self.path, &data).is_ok()
     }
