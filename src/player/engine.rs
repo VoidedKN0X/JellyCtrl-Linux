@@ -82,10 +82,12 @@ pub struct Engine {
     /// Seek to this once the pipeline is ready (ms).
     pending_seek: Cell<Option<i64>>,
     /// The start seek (the gate's, which Hand doesn't know of) is on its way: until this goes, the place is where it leads.
-    starting: RefCell<Option<Jump>>,
+    starting: RefCell<Option<(i64, Jump)>>,
     /// The load that the pipeline was started for; 0 until it is.
     started: Cell<u64>,
     pending_tracks: Cell<bool>,
+    /// The tracks were chosen while it's paused: they are switched once it plays.
+    tracks_wait: Cell<bool>,
     selection: Cell<SubSelection>,
     audio_ordinal: Cell<Option<i32>>,
     /// The external subtitle loaded as suburi (playbin takes one at a time).
@@ -180,6 +182,7 @@ impl Engine {
             starting: RefCell::new(None),
             started: Cell::new(0),
             pending_tracks: Cell::new(false),
+            tracks_wait: Cell::new(false),
             selection: Cell::new(SubSelection::Off),
             audio_ordinal: Cell::new(None),
             loaded_external: Cell::new(None),
@@ -359,7 +362,7 @@ impl Engine {
     pub fn test_again(&self) {
         // (There the seek that waits holds the place meanwhile.)
         let ms = self.state().position_ms;
-        self.starting.replace(self.hand.borrow().as_ref().map(|h| h.place.jump(ms)));
+        self.starting.replace(self.hand.borrow().as_ref().map(|h| (ms, h.place.jump(ms))));
         self.run(|pb| {
             let _ = pb.set_state(gst::State::Ready);
             let _ = pb.set_state(gst::State::Paused);
@@ -436,6 +439,7 @@ impl Engine {
         self.set_show_preroll(req.start_ms <= 0);
         self.gate.want(req.start_ms > 0);
         self.pending_tracks.set(true);
+        self.tracks_wait.set(false);
         {
             let mut s = self.state.borrow_mut();
             *s = EngineState { play_when_ready: !req.paused, buffering: true, speed: 1.0, ..Default::default() };
@@ -489,6 +493,11 @@ impl Engine {
             SubSelection::External(_) => Some(n_text - 1).filter(|i| *i >= 0),
         };
         let flags = self.text_flags();
+        // Not while it stays paused: GStreamer's switch waits for the next piece of the new track, and a jump before
+        // that never comes back (seen with GStreamer 1.28.10, each time).
+        let now = self.will_play();
+        self.tracks_wait.set(!now);
+        let (audio, text) = if now { (audio, text) } else { (None, None) };
         self.run(move |pb| {
             if let Some(a) = audio {
                 pb.set_property("current-audio", a);
@@ -519,7 +528,12 @@ impl Engine {
                 if t > 0 {
                     super::diag::log("seeked", &format!("to={}s took={}ms", self.state().position_ms / 1000, mono_ms() - t));
                 }
-                self.starting.take();
+                if let Some((ms, _)) = self.starting.take() {
+                    let (gate, speed) = (self.gate.clone(), self.state.borrow().speed);
+                    self.run(move |_| {
+                        gate.seek_subtitles(speed, ms);
+                    });
+                }
                 if self.pending_seek.get().is_none() {
                     self.set_show_preroll(true);
                 }
@@ -548,7 +562,7 @@ impl Engine {
                 // Nothing from before the seek gets through the gate: the first picture is the right one, and is shown
                 // also when it stays paused (setting this once it's there would be too late for it).
                 self.set_show_preroll(true);
-                self.starting.replace(self.hand.borrow().as_ref().map(|h| h.place.jump(ms)));
+                self.starting.replace(self.hand.borrow().as_ref().map(|h| (ms, h.place.jump(ms))));
                 self.seek_since.set(mono_ms());
                 let (gate, speed) = (self.gate.clone(), self.state.borrow().speed);
                 self.run(move |pb| {
@@ -583,6 +597,9 @@ impl Engine {
                     }
                     if sc.current() == gst::State::Playing {
                         self.state.borrow_mut().buffering = false;
+                        if self.tracks_wait.get() {
+                            self.apply_tracks();
+                        }
                     }
                     // Settled somewhere else than wanted (a change raced with another): once more.
                     if sc.pending() == gst::State::VoidPending && sc.current() >= gst::State::Paused {
@@ -597,6 +614,12 @@ impl Engine {
         }
     }
 
+    /// Nothing keeps it from playing now.
+    fn will_play(&self) -> bool {
+        let s = self.state.borrow();
+        s.play_when_ready && self.pending_seek.get().is_none() && (self.buffering_pct.get() >= 100 || self.is_live.get()) && !s.ended
+    }
+
     /// Playing or paused as wanted (paused while buffering).
     fn update_target(&self) {
         let s = self.state.borrow().clone();
@@ -605,8 +628,8 @@ impl Engine {
         }
         // Not before the start position is reached: playing from 0 first would show (and hand GTK)
         // pictures from the wrong place.
-        let want = if s.play_when_ready && self.pending_seek.get().is_none() && (self.buffering_pct.get() >= 100 || self.is_live.get()) && !s.ended { gst::State::Playing } else { gst::State::Paused };
-        let playing = want == gst::State::Playing;
+        let playing = self.will_play();
+        let want = if playing { gst::State::Playing } else { gst::State::Paused };
         self.want_playing.store(playing, Ordering::SeqCst);
         let (_, cur, pending) = self.playbin.state(gst::ClockTime::ZERO);
         let heading = if pending == gst::State::VoidPending { cur } else { pending };
@@ -710,7 +733,7 @@ impl Engine {
 
     pub fn select_audio(&self, ordinal: i32) {
         self.audio_ordinal.set(Some(ordinal));
-        self.run(move |pb| pb.set_property("current-audio", ordinal));
+        self.apply_tracks();
     }
 
     /// Embedded subtitles switch in place; another external file reloads at the same spot.

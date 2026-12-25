@@ -25,6 +25,8 @@ pub struct Gate {
     wanted: AtomicBool,
     told: AtomicBool,
     demuxer: Mutex<Option<gst::Element>>,
+    /// Reads a subtitle file of its own.
+    subtitles: Mutex<Option<gst::Element>>,
     hangs: AtomicBool,
     /// A V4L2 decoder is there, its first picture isn't.
     unknown: AtomicBool,
@@ -41,8 +43,10 @@ impl Gate {
 
     /// The pipeline stands still: ready for the next start.
     pub fn stopped(&self) {
-        if let Ok(mut d) = self.demuxer.lock() {
-            *d = None;
+        for e in [&self.demuxer, &self.subtitles] {
+            if let Ok(mut e) = e.lock() {
+                *e = None;
+            }
         }
         for f in [&self.told, &self.hangs, &self.unknown, &self.decoding, &self.small] {
             f.store(false, SeqCst);
@@ -82,8 +86,18 @@ impl Gate {
         if demuxer.is_some_and(|d| d.send_event(gst::event::Seek::new(speed, flags, gst::SeekType::Set, pos, gst::SeekType::None, gst::ClockTime::NONE))) {
             return true;
         }
+        // (Open only after it: nothing from before may reach the decoder. Its flush opens the gate as well.)
+        let ok = pb.seek(speed, flags, gst::SeekType::Set, pos, gst::SeekType::None, gst::ClockTime::NONE).is_ok();
         self.open();
-        pb.seek(speed, flags, gst::SeekType::Set, pos, gst::SeekType::None, gst::ClockTime::NONE).is_ok()
+        ok
+    }
+
+    /// A subtitle file doesn't come through the demuxer: once the start position is reached it's sent there too. (It
+    /// would go on from its beginning, every line late by the start position.)
+    pub fn seek_subtitles(&self, speed: f64, ms: i64) -> bool {
+        let pos = gst::ClockTime::from_mseconds(ms.max(0) as u64);
+        let subtitles = self.subtitles.lock().ok().and_then(|s| s.clone());
+        subtitles.is_some_and(|s| s.send_event(gst::event::Seek::new(speed, gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, gst::SeekType::Set, pos, gst::SeekType::None, gst::ClockTime::NONE)))
     }
 
     /// Call for every element the pipeline plugs in.
@@ -92,6 +106,11 @@ impl Gate {
             if let Ok(mut d) = self.demuxer.lock() {
                 // The outermost one (an HLS demuxer has a transport stream demuxer inside).
                 d.get_or_insert_with(|| el.clone());
+            }
+        }
+        if name == "subparse" {
+            if let Ok(mut s) = self.subtitles.lock() {
+                *s = Some(el.clone());
             }
         }
         if !(klass.contains("Decoder") && klass.contains("Video")) {
