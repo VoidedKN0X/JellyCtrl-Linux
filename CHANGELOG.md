@@ -4,6 +4,22 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.21 (2026-12-26)
+
+Subtitles from a file of their own (.srt) ran late after starting a film further in: each line came as many seconds late as the film had been started in. Seen on a phone with 1.0.20; they are on time now. Subtitle files in the .ass format were not tried.
+
+Choosing another audio track while a film was paused and then jumping made the film hang for about 12 seconds, until it was started again. Seen on a phone with 1.0.20; now the track changes as soon as the film plays on, and jumping works in between.
+
+After dragging the bar in a film, the bar stood still at the new place while the film went on from somewhere else. Seen on a phone with 1.0.20 at every try; with this version the film goes on from where the bar was let go.
+
+Choosing a subtitle file while a film was paused left the picture black until it played again. Seen on a phone with 1.0.20; now the picture is there.
+
+With a proxy set on the phone (http_proxy), films didn't play ("This won't play right now"): the app hands them to the player from an address of its own on the phone, and that was sent to the proxy too. Seen with 1.0.20 with a proxy that didn't answer; this version played films and music with the same setting. Only the app's own address goes past the proxy, everything else still uses it.
+
+Several jumps in a film or a song shortly after each other now wait for one another, so the player gets one at a time.
+
+The server is told where you are once for a jump, for pause and play, and every ten seconds. Before, one jump sent about a dozen reports within a second. Going by the code, starting further in could also report the beginning for a moment; the place is now kept until the film is there.
+
 ## v1.0.20 (2026-12-25)
 
 after a damaged download list, files could stay behind in the downloads folder without the app showing them. Downloads now lists how many there are and how much space they take, and removes them only when you say so. Haptic feedback in the same places as the Android version; it follows the phone's own feedback setting.

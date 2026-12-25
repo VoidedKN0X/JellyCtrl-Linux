@@ -97,6 +97,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.21" date="2026-12-25">
+      <description>
+        <p>Subtitles from a file of their own (.srt) ran late after starting a film further in: each line came as many seconds late as the film had been started in. Seen on a phone with 1.0.20; they are on time now. Subtitle files in the .ass format were not tried.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.21</url>
+    </release>
     <release version="1.0.20" date="2026-12-25">
       <description>
         <p>After a damaged download list, files could stay behind in the downloads folder without the app showing them. Downloads now lists how many there are and how much space they take, and removes them only when you say so. Haptic feedback in the same places as the Android version; it follows the phone's own feedback setting.</p>
