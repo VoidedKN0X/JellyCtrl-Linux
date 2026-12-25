@@ -478,22 +478,13 @@ fn wire(p: &Rc<Player>, ui: &Ui, back: gtk::Button, options: gtk::Button, rew: g
         });
     }
     {
-        let (pw2, scrub2, preview2) = (pw.clone(), scrub.clone(), ui.preview.clone());
         let (pw, scrub, preview) = (pw.clone(), scrub.clone(), ui.preview.clone());
-        let g = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
-        g.connect_released(move |_, _, _, _| {
+        super::bar::when_let_go(&ui.seek, move || {
             if let (Some(p), Some(ms)) = (pw.upgrade(), scrub.take()) {
                 preview.set_visible(false);
                 p.seek_to(ms);
             }
         });
-        g.connect_stopped(move |_| {
-            if let (Some(p), Some(ms)) = (pw2.upgrade(), scrub2.take()) {
-                preview2.set_visible(false);
-                p.seek_to(ms);
-            }
-        });
-        ui.seek.add_controller(g);
     }
 
     // Gestures on the picture: tap toggles the controls, double-tap a side skips.

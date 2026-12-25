@@ -9,7 +9,7 @@
 //! token goes in a request header, and only to the signed-in server. Music keeps its own copy of
 //! the sign-in, so it carries on while JellyCtrl is locked.
 
-mod hand;
+pub mod hand;
 pub mod place;
 mod mpris;
 mod ui;

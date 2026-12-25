@@ -14,13 +14,14 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::Ordering;
 
 use gst::prelude::*;
 use gtk::gdk;
 use gtk::glib;
 
-use crate::music::place::Place;
+use crate::music::hand::Hand;
+use crate::music::place::Jump;
 use super::resolver::{ExternalSub, SubSelection};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -55,9 +56,6 @@ const NET_BUFFER_BYTES: i32 = 96 * 1024 * 1024;
 const NET_HIGH_WATERMARK: f64 = 0.10;
 const NET_LOW_WATERMARK: f64 = 0.01;
 
-/// Work on the pipeline, done in order on the engine's own thread.
-type Job = Box<dyn FnOnce(&gst::Element) + Send>;
-
 /// The engine's thread stopped what played before: the main loop starts the new address (going
 /// from NULL needs the main loop: gtk4paintablesink waits for it there), then lets the thread go on.
 struct Start {
@@ -71,8 +69,10 @@ struct Start {
 
 pub struct Engine {
     playbin: gst::Element,
-    /// Asked off the main loop: the answer comes from the sound output, which may hang.
-    place: Place,
+    /// The engine's thread, and where it is in the film. State changes, seeks and track switches go there, never to
+    /// the main loop: the V4L2 decoders can block until GTK hands back the frames it shows, which it can only do from
+    /// the main loop (that was a frozen window for good). A seek waits for the one before it. None: closed.
+    hand: RefCell<Option<Hand>>,
     /// The gtk4paintablesink (inside glsinkbin when there's GL).
     sink: gst::Element,
     paintable: gdk::Paintable,
@@ -81,8 +81,10 @@ pub struct Engine {
     req: RefCell<Option<LoadRequest>>,
     /// Seek to this once the pipeline is ready (ms).
     pending_seek: Cell<Option<i64>>,
-    /// A seek on its way (ms): the position until it lands.
-    seeking_to: Cell<Option<i64>>,
+    /// The start seek (the gate's, which Hand doesn't know of) is on its way: until this goes, the place is where it leads.
+    starting: RefCell<Option<Jump>>,
+    /// The load that the pipeline was started for; 0 until it is.
+    started: Cell<u64>,
     pending_tracks: Cell<bool>,
     selection: Cell<SubSelection>,
     audio_ordinal: Cell<Option<i32>>,
@@ -94,14 +96,8 @@ pub struct Engine {
     is_live: Cell<bool>,
     buffering_pct: Cell<i32>,
     _bus: RefCell<Option<gst::bus::BusWatchGuard>>,
-    /// State changes, seeks and track switches go to the engine's thread, never the main loop:
-    /// the V4L2 decoders can block there until GTK hands back the frames it shows, which it can
-    /// only do from the main loop (that was a frozen window for good).
-    jobs: RefCell<Option<std::sync::mpsc::Sender<Job>>>,
     starts: async_channel::Sender<Start>,
     load_gen: Cell<u64>,
-    /// When the job the engine's thread is busy with started (monotonic ms; 0 = idle).
-    job_since: Arc<AtomicI64>,
     /// For the diagnostics log: the decoders and converters playbin plugged in.
     elements: Arc<std::sync::Mutex<Vec<String>>>,
     /// Frames the sink reported late (QoS) since the load.
@@ -140,12 +136,6 @@ fn set_hw_decoding(on: bool) {
     }
 }
 
-/// Seeks the whole pipeline to `ms` at `speed`. ACCURATE: the position asked for, not the keyframe
-/// before it.
-fn seek(pb: &gst::Element, speed: f64, ms: i64) {
-    let _ = pb.seek(speed, gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, gst::SeekType::Set, gst::ClockTime::from_mseconds(ms.max(0) as u64), gst::SeekType::None, gst::ClockTime::NONE);
-}
-
 impl Engine {
     /// `hw`: the hardware video decoders may be used.
     pub fn new(hw: bool) -> anyhow::Result<Rc<Engine>> {
@@ -176,31 +166,19 @@ impl Engine {
         // default (2 s, 2 MB: about 1 s of an 18 Mbit/s film) ran dry several times a minute.
         playbin.set_property("buffer-duration", NET_BUFFER_NS);
         playbin.set_property("buffer-size", NET_BUFFER_BYTES);
-        let (jtx, jrx) = std::sync::mpsc::channel::<Job>();
-        let pb = playbin.clone();
-        let job_since = Arc::new(AtomicI64::new(0));
-        let busy = job_since.clone();
-        std::thread::Builder::new().name("jellyctrl-player".into()).spawn(move || {
-            while let Ok(job) = jrx.recv() {
-                busy.store(mono_ms(), Ordering::SeqCst);
-                job(&pb);
-                busy.store(0, Ordering::SeqCst);
-            }
-            // Closed: stop for good (off the main loop too).
-            let _ = pb.set_state(gst::State::Null);
-        })?;
-        let place = Place::new(&playbin).ok_or_else(|| anyhow::anyhow!("thread"))?;
+        let hand = Hand::new(&playbin).ok_or_else(|| anyhow::anyhow!("thread"))?;
         let (stx, srx) = async_channel::unbounded::<Start>();
         let e = Rc::new(Engine {
             playbin,
-            place,
+            hand: RefCell::new(Some(hand)),
             sink: sink.clone(),
             paintable,
             state: RefCell::new(EngineState { speed: 1.0, ..Default::default() }),
             on_change: RefCell::new(None),
             req: RefCell::new(None),
             pending_seek: Cell::new(None),
-            seeking_to: Cell::new(None),
+            starting: RefCell::new(None),
+            started: Cell::new(0),
             pending_tracks: Cell::new(false),
             selection: Cell::new(SubSelection::Off),
             audio_ordinal: Cell::new(None),
@@ -211,10 +189,8 @@ impl Engine {
             is_live: Cell::new(false),
             buffering_pct: Cell::new(100),
             _bus: RefCell::new(None),
-            jobs: RefCell::new(Some(jtx)),
             starts: stx,
             load_gen: Cell::new(0),
-            job_since,
             elements: Arc::new(std::sync::Mutex::new(vec![])),
             qos_dropped: Cell::new(0),
             buffering_since: Cell::new(0),
@@ -228,7 +204,7 @@ impl Engine {
             while let Ok(st) = srx.recv().await {
                 let Some(e) = weak.upgrade() else { break };
                 // Only the newest load starts (an older one was replaced while it waited).
-                if st.generation == e.load_gen.get() && e.jobs.borrow().is_some() {
+                if st.generation == e.load_gen.get() && e.hand.borrow().is_some() {
                     let pb = &e.playbin;
                     pb.set_property("uri", &st.uri);
                     pb.set_property("suburi", st.suburi);
@@ -236,6 +212,7 @@ impl Engine {
                     if pb.find_property("text-offset").is_some() {
                         pb.set_property("text-offset", st.offset);
                     }
+                    e.started.set(st.generation);
                     match pb.set_state(gst::State::Paused) {
                         Ok(gst::StateChangeSuccess::NoPreroll) => e.is_live.set(true),
                         Ok(_) => e.is_live.set(false),
@@ -300,18 +277,29 @@ impl Engine {
 
     /// Runs `job` on the engine's thread, after what was asked before.
     fn run(&self, job: impl FnOnce(&gst::Element) + Send + 'static) {
-        if let Some(tx) = self.jobs.borrow().as_ref() {
-            let _ = tx.send(Box::new(job));
+        if let Some(h) = self.hand.borrow().as_ref() {
+            h.run(job);
         }
+    }
+
+    /// Goes to `ms` at `speed`, after the seek it's still at. ACCURATE: the position asked for, not the keyframe
+    /// before it.
+    fn seek(&self, speed: f64, ms: i64) {
+        self.seek_since.set(mono_ms());
+        if let Some(h) = self.hand.borrow().as_ref() {
+            h.seek_with(ms, speed, gst::SeekFlags::ACCURATE);
+        }
+    }
+
+    /// Where it is, without waiting for the answer (place.rs).
+    fn position(&self, playing: bool) -> Option<i64> {
+        self.hand.borrow().as_ref().and_then(|h| h.place.position(playing))
     }
 
     /// How long the engine's thread has been stuck in one job (a state change or seek that
     /// doesn't come back), in ms; 0 when it isn't busy.
     pub fn stuck_ms(&self) -> i64 {
-        match self.job_since.load(Ordering::SeqCst) {
-            0 => 0,
-            t => (mono_ms() - t).max(0),
-        }
+        self.hand.borrow().as_ref().map_or(0, |h| h.stuck_ms())
     }
 
     /// For the diagnostics log: the pipeline's state, the decoders in use, what reaches the
@@ -354,7 +342,7 @@ impl Engine {
     /// Standing in PAUSED although nothing is missing (buffer full, no seek on its way).
     pub fn paused_but_ready(&self) -> bool {
         let (_, cur, pending) = self.playbin.state(gst::ClockTime::ZERO);
-        cur == gst::State::Paused && pending == gst::State::VoidPending && self.buffering_pct.get() >= 100 && self.pending_seek.get().is_none() && self.seeking_to.get().is_none() && !self.is_live.get()
+        cur == gst::State::Paused && pending == gst::State::VoidPending && self.buffering_pct.get() >= 100 && self.pending_seek.get().is_none() && self.starting.borrow().is_none() && !self.is_live.get()
     }
 
     /// For tests: the engine's thread hangs for a minute, then the pipeline stops (as a hung
@@ -365,6 +353,22 @@ impl Engine {
             let _ = pb.set_state(gst::State::Null);
         });
         self.run(|_| {});
+    }
+
+    /// For tests: what Hand does when a seek doesn't end.
+    pub fn test_again(&self) {
+        self.run(|pb| {
+            let _ = pb.set_state(gst::State::Ready);
+            let _ = pb.set_state(gst::State::Paused);
+        });
+    }
+
+    /// For tests: what plays, as playbin says it.
+    pub fn test_tracks(&self) -> String {
+        let n = |p: &str| self.playbin.property::<i32>(p);
+        let mut q = gst::query::Segment::new(gst::Format::Time);
+        let rate = if self.playbin.query(&mut q) { q.result().0 } else { 0.0 };
+        format!("sound {} of {}, text {} of {}, rate {rate}, {:?}", n("current-audio"), n("n-audio"), n("current-text"), n("n-text"), self.state())
     }
 
     /// For tests: a short buffering dip while the engine's thread is busy with something else
@@ -394,13 +398,13 @@ impl Engine {
 
     pub fn state(&self) -> EngineState {
         let mut s = self.state.borrow().clone();
-        if let Some(p) = self.place.position(s.play_when_ready && !s.buffering && !s.ended) {
+        if let Some(p) = self.position(s.play_when_ready && !s.buffering && !s.ended) {
             s.position_ms = p;
         }
-        if let Some(d) = self.place.duration() {
+        if let Some(d) = self.hand.borrow().as_ref().and_then(|h| h.place.duration()) {
             s.duration_ms = d;
         }
-        if let Some(p) = self.pending_seek.get().or(self.seeking_to.get()) {
+        if let Some(p) = self.pending_seek.get() {
             s.position_ms = p;
         }
         s.buffer_percent = self.buffering_pct.get();
@@ -411,7 +415,8 @@ impl Engine {
     pub fn load(&self, req: LoadRequest) {
         let generation = self.load_gen.get() + 1;
         self.load_gen.set(generation);
-        self.seeking_to.set(None);
+        self.started.set(0);
+        self.starting.take();
         self.overlays.borrow_mut().clear();
         let ext = match req.subtitle {
             SubSelection::External(i) => req.external_subs.iter().find(|s| s.jellyfin_index == i),
@@ -445,10 +450,11 @@ impl Engine {
         let offset = self.delay_ms.get() * 1_000_000;
         let starts = self.starts.clone();
         let gate = self.gate.clone();
-        let other = self.place.other();
-        self.run(move |pb| {
-            let _ = pb.set_state(gst::State::Null);
-            drop(other);
+        // (Stopping also forgets a seek that still waits.)
+        if let Some(h) = self.hand.borrow().as_ref() {
+            h.set_state(gst::State::Null);
+        }
+        self.run(move |_| {
             gate.stopped();
             let (done, wait) = std::sync::mpsc::channel();
             if starts.send_blocking(Start { generation, uri, suburi, flags, offset, done }).is_ok() {
@@ -506,12 +512,11 @@ impl Engine {
                 self.changed();
             }
             MessageView::AsyncDone(_) => {
-                if let (Some(ms), t) = (self.seeking_to.get(), self.seek_since.replace(0)) {
-                    if t > 0 {
-                        super::diag::log("seeked", &format!("to={}s took={}ms", ms / 1000, mono_ms() - t));
-                    }
+                let t = self.seek_since.replace(0);
+                if t > 0 {
+                    super::diag::log("seeked", &format!("to={}s took={}ms", self.state().position_ms / 1000, mono_ms() - t));
                 }
-                self.seeking_to.set(None);
+                self.starting.take();
                 if self.pending_seek.get().is_none() {
                     self.set_show_preroll(true);
                 }
@@ -522,14 +527,8 @@ impl Engine {
                     if self.restart_at(ms) {
                         return;
                     }
-                    self.seeking_to.set(Some(ms));
-                    self.seek_since.set(mono_ms());
                     let speed = self.state.borrow().speed;
-                    let jump = self.place.jump(ms);
-                    self.run(move |pb| {
-                        seek(pb, speed, ms);
-                        drop(jump);
-                    });
+                    self.seek(speed, ms);
                     return;
                 }
                 self.state.borrow_mut().buffering = false;
@@ -541,7 +540,7 @@ impl Engine {
                     self.gate.open();
                     return;
                 };
-                self.seeking_to.set(Some(ms));
+                self.starting.replace(self.hand.borrow().as_ref().map(|h| h.place.jump(ms)));
                 self.seek_since.set(mono_ms());
                 let (gate, speed) = (self.gate.clone(), self.state.borrow().speed);
                 self.run(move |pb| {
@@ -567,6 +566,13 @@ impl Engine {
             }
             MessageView::StateChanged(sc) => {
                 if sc.src().map(|s| s == &self.playbin).unwrap_or(false) {
+                    if opened_again(sc.old(), sc.current()) && self.started.get() == self.load_gen.get() {
+                        // Hand opened the film again because a seek didn't end. It knows nothing of the tracks and the
+                        // gate: it's loaded here, at the place it was sent to.
+                        super::diag::log("engine", "a seek didn't end: opened again");
+                        self.load_at(self.state().position_ms);
+                        return;
+                    }
                     if sc.current() == gst::State::Playing {
                         self.state.borrow_mut().buffering = false;
                     }
@@ -648,13 +654,7 @@ impl Engine {
             return;
         }
         let speed = self.state.borrow().speed;
-        self.seeking_to.set(Some(ms));
-        self.seek_since.set(mono_ms());
-        let jump = self.place.jump(ms);
-        self.run(move |pb| {
-            seek(pb, speed, ms);
-            drop(jump);
-        });
+        self.seek(speed, ms);
         self.update_target();
         self.changed();
     }
@@ -665,13 +665,8 @@ impl Engine {
         if self.pending_seek.get().is_none() {
             // (While it plays, with the time since it was last heard; else it would go back a little.)
             let going = { let s = self.state.borrow(); s.play_when_ready && !s.buffering && !s.ended };
-            let at = self.seeking_to.get().or_else(|| self.place.position(going));
-            if let Some(ms) = at.filter(|ms| !self.restart_at(*ms)) {
-                let jump = self.place.jump(ms);
-                self.run(move |pb| {
-                    seek(pb, speed, ms);
-                    drop(jump);
-                });
+            if let Some(ms) = self.position(going).filter(|ms| !self.restart_at(*ms)) {
+                self.seek(speed, ms);
             }
         }
         self.changed();
@@ -683,18 +678,26 @@ impl Engine {
         if !self.gate.risky() {
             return false;
         }
-        let Some(req) = self.req.borrow().clone() else { return false };
-        let (paused, speed) = (!self.state.borrow().play_when_ready, self.state.borrow().speed);
+        if self.req.borrow().is_none() {
+            return false;
+        }
         // A small picture is decoded in software from here on (this video only: the next engine
         // sets the decoders' ranks again): its seeks are ordinary ones then, in a third of the time.
         if self.gate.small() {
             super::diag::log("decoder", "small picture: software from this seek on");
             set_hw_decoding(false);
         }
+        self.load_at(ms);
+        true
+    }
+
+    /// Loads this video again, to go on at `ms` with the tracks, the speed and playing or paused as they are now.
+    fn load_at(&self, ms: i64) {
+        let Some(req) = self.req.borrow().clone() else { return };
+        let (paused, speed) = (!self.state.borrow().play_when_ready, self.state.borrow().speed);
         // At the very beginning too through the gate: it keeps the speed.
         self.load(LoadRequest { start_ms: ms.max(1), paused, audio_ordinal: self.audio_ordinal.get(), subtitle: self.selection.get(), ..req });
         self.state.borrow_mut().speed = speed;
-        true
     }
 
     pub fn select_audio(&self, ordinal: i32) {
@@ -799,12 +802,68 @@ impl Engine {
     pub fn release(&self) {
         self._bus.replace(None);
         self.on_change.replace(None);
-        self.jobs.replace(None);
+        self.starting.take();
+        self.hand.replace(None);
     }
+}
+
+/// The player went back to READY. A load of ours goes on to NULL at once, where the bus forgets that; so when it's
+/// heard, Hand did it.
+fn opened_again(old: gst::State, now: gst::State) -> bool {
+    old == gst::State::Paused && now == gst::State::Ready
 }
 
 fn set_flags(pb: &gst::Element, flags: Option<(u32, glib::Type)>) {
     if let Some(v) = flags.and_then(|(bits, ty)| glib::Value::from(bits).transform_with_type(ty).ok()) {
         pb.set_property_from_value("flags", &v);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_reopening_is_heard_as_one() {
+        let parts = || {
+            gst::init().ok()?;
+            let line = gst::Pipeline::new();
+            let (src, out) = (gst::ElementFactory::make("fakesrc").build().ok()?, gst::ElementFactory::make("fakesink").build().ok()?);
+            line.add_many([&src, &out]).ok()?;
+            src.link(&out).ok()?;
+            Some(line)
+        };
+        let Some(line) = parts() else {
+            eprintln!("not run: no fakesrc here");
+            return;
+        };
+        let bus = line.bus().unwrap();
+        let heard = || {
+            let mut n = 0;
+            while let Some(m) = bus.pop() {
+                if let gst::MessageView::StateChanged(s) = m.view() {
+                    n += (s.src().is_some_and(|x| x == &line) && opened_again(s.old(), s.current())) as u32;
+                }
+            }
+            n
+        };
+        let to = |s: gst::State| {
+            line.set_state(s).unwrap();
+            line.state(gst::ClockTime::from_seconds(5)).0.unwrap();
+        };
+        // Started, played, stopped for the next load, started again.
+        for s in [gst::State::Paused, gst::State::Playing, gst::State::Null, gst::State::Paused, gst::State::Playing] {
+            to(s);
+        }
+        assert_eq!(heard(), 0);
+        // Hand's way.
+        to(gst::State::Ready);
+        to(gst::State::Paused);
+        assert_eq!(heard(), 1);
+        // The load that follows leaves nothing behind.
+        to(gst::State::Ready);
+        to(gst::State::Null);
+        assert_eq!(heard(), 0);
+        to(gst::State::Null);
     }
 }

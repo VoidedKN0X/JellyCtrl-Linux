@@ -4,6 +4,7 @@
 //! chapters, the sleep timer, track and subtitle choices, progress reports, downloads played
 //! offline and SyncPlay. The screen is in screen.rs, the GStreamer engine in engine.rs.
 
+mod bar;
 pub mod brightness;
 pub mod diag;
 pub mod engine;
@@ -274,6 +275,17 @@ fn open(win: &Window, args: Args) {
                 if let Some(p) = w.upgrade().filter(|p| !p.closed.get()) {
                     tracing::info!("test: engine hangs");
                     p.engine().test_hang();
+                }
+            });
+        }
+        // JELLYCTRL_TEST_AGAIN=20: after 20 s the film is opened again, as after a seek that doesn't end.
+        if let Some(secs) = crate::hook!("JELLYCTRL_TEST_AGAIN").ok().and_then(|v| v.parse::<u64>().ok()) {
+            let w = Rc::downgrade(&p);
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
+                if let Some(p) = w.upgrade().filter(|p| !p.closed.get()) {
+                    tracing::info!("test: opened again; before: {}", p.engine().test_tracks());
+                    p.engine().test_again();
+                    gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(6), move || tracing::info!("test: after: {}", p.engine().test_tracks()));
                 }
             });
         }
