@@ -100,6 +100,8 @@ pub struct Player {
     load_gen: Cell<u64>,
     up_next_dismissed: Cell<bool>,
     last_report: Cell<i64>,
+    /// Whether it should be playing, as the engine last said: the server hears of it when that changes.
+    was_playing: Cell<Option<bool>>,
     // SyncPlay
     pub sync_active: Cell<bool>,
     sync_item: RefCell<Option<String>>,
@@ -231,6 +233,7 @@ fn open(win: &Window, args: Args) {
         load_gen: Cell::new(0),
         up_next_dismissed: Cell::new(false),
         last_report: Cell::new(0),
+        was_playing: Cell::new(None),
         sync_active: Cell::new(args.sync),
         sync_item: RefCell::new(None),
         sync_ready_owed: Cell::new(false),
@@ -1326,7 +1329,8 @@ impl Player {
             if !self.finished.get() && self.playback.borrow().is_some() && !self.loading.get() {
                 self.on_ended();
             }
-        } else {
+        } else if self.was_playing.replace(Some(st.play_when_ready)) != Some(st.play_when_ready) {
+            // (As on Android: not with every other thing the engine says, a jump alone brings a dozen.)
             self.send_progress();
         }
         self.changed();
