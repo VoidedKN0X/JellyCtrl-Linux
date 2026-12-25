@@ -4,6 +4,14 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.20 (2026-12-25)
+
+after a damaged download list, files could stay behind in the downloads folder without the app showing them. Downloads now lists how many there are and how much space they take, and removes them only when you say so. Haptic feedback in the same places as the Android version; it follows the phone's own feedback setting.
+
+**Fixed:** the app no longer waits for a sound service that doesn't answer. A sign-in is never saved unencrypted when the key in the keyring can't be used; it is saved again later. Changing the playback speed no longer jumps back a little. The keys of the PIN page no longer move when a message appears.
+
+Tested on a Fairphone 6 with a stand-in server and made-up media: removing leftover files (the downloads in the list stayed and played), a damaged settings file, and updating from 1.0.19 with a PIN set. Not tested: a real Jellyfin server, a sound service that hangs, the speed change. The haptics were checked without anyone feeling them on the phone.
+
 ## v1.0.19 (2026-12-25)
 
 When a file of JellyCtrl can't be read (accounts, downloads, settings, the app lock's own file), a copy of it is kept first, JellyCtrl goes on with what could be read and says so once, and the app lock stays on. Signing out now only counts when it is really saved on the phone: if that isn't possible, JellyCtrl says that you are still signed in, and the account stays. When you sign out of the last account, the kept copies of a damaged account list go too. When the server sends a change on to another address, JellyCtrl no longer takes that for done: it says that the change wasn't carried out and to check the server address. Seen on a Fairphone 6 with made-up accounts and a test server: the update with an app PIN set, damaged files with the message about them, signing out refused while nothing could be saved, and signing out of the last account with a kept copy there. The changes sent on to another address, and a damaged account list together with a kept playback position, were only tried in automatic tests. Fingerprint unlock and a real Jellyfin server were not tried.
