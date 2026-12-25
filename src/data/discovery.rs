@@ -17,6 +17,11 @@ pub struct Discovered {
 
 pub async fn discover(timeout: Duration) -> Vec<Discovered> {
     let mut found: Vec<Discovered> = vec![];
+    // A test instance never searches the network.
+    if crate::test_mode() {
+        tracing::debug!("test instance: no search on the network");
+        return found;
+    }
     let Ok(sock) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return found };
     if sock.set_broadcast(true).is_err() {
         return found;

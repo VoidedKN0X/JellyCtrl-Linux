@@ -295,8 +295,10 @@ impl PagedGrid {
                     g.set_max_columns(cols);
                     if card != cw.get() {
                         cw.set(card);
-                        let n = store.n_items();
-                        store.items_changed(0, n, n);
+                        // Taken away and set again: a list keeps the row of an item it already shows, without filling it again.
+                        let f = g.factory();
+                        g.set_factory(gtk::ListItemFactory::NONE);
+                        g.set_factory(f.as_ref());
                     }
                 }
             };

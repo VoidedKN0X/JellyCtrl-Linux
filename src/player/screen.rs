@@ -114,6 +114,25 @@ pub fn show(p: &Rc<Player>) {
                 super::brightness::in_front(true);
             }
         });
+        // The lock is no page: the same when it comes and goes.
+        let (pw, pw2) = (Rc::downgrade(p), Rc::downgrade(p));
+        crate::ui::covered::watch(
+            &page,
+            move || {
+                if let Some(p) = pw.upgrade() {
+                    p.engine().pause();
+                    p.left_screen();
+                    super::brightness::in_front(false);
+                    p.win.widget().unfullscreen();
+                }
+            },
+            move || {
+                if let Some(p) = pw2.upgrade() {
+                    p.win.widget().fullscreen();
+                    super::brightness::in_front(true);
+                }
+            },
+        );
     }
     PAGE.with(|x| x.replace(Some(page.clone())));
     p.win.push(&page);
