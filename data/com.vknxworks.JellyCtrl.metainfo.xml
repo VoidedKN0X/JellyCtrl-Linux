@@ -97,6 +97,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.23" date="2026-12-26">
+      <description>
+        <p>Films with a separate subtitle file: if the server took long to send the file, the picture stayed black until it came, with every subtitle format (seen in 1.0.22). JellyCtrl waits 8 seconds at most now. A file that is missing, late or damaged no longer holds the film up: it plays without subtitles, and JellyCtrl says so. Choose them again to try once more.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.23</url>
+    </release>
     <release version="1.0.22" date="2026-12-26">
       <description>
         <p>In a film that has subtitles of its own, a chosen subtitle file (.srt) showed the wrong lines or came late, and starting further in with one could make the film hang. On a phone, every line now matched the time in the film: files and the film's own subtitles chosen in turn, off and on again, after jumps, and with a long file from a slow server. Nine starts further in, one after another, went without a hang. Choosing a file while the film is paused shows its line once it plays on.</p>

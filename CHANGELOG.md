@@ -4,6 +4,16 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.23 (2026-12-26)
+
+Films with a separate subtitle file: if the server took long to send the file, the picture stayed black until it came, with every subtitle format (seen in 1.0.22). JellyCtrl waits 8 seconds at most now. A file that is missing, late or damaged no longer holds the film up: it plays without subtitles, and JellyCtrl says so. Choose them again to try once more.
+
+After jumping in a film, the lines of a separate subtitle file could come late by the whole jump, until the next jump (seen in 1.0.22 on a test film whose lines show their own time). They stay in step now.
+
+Subtitles in the .ass and .ssa formats show their lines; JellyCtrl reads them itself, as text without their own fonts and colours.
+
+If the phone's hardware decoder hangs during a film, that film goes on in software. If it hangs a second time, everything plays in software until you close the player. Tried with a made-up hang.
+
 ## v1.0.22 (2026-12-26)
 
 In a film that has subtitles of its own, a chosen subtitle file (.srt) showed the wrong lines or came late, and starting further in with one could make the film hang. On a phone, every line now matched the time in the film: files and the film's own subtitles chosen in turn, off and on again, after jumps, and with a long file from a slow server. Nine starts further in, one after another, went without a hang. Choosing a file while the film is paused shows its line once it plays on.
