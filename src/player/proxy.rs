@@ -119,7 +119,7 @@ async fn serve(mut sock: TcpStream, secret: &str) -> anyhow::Result<()> {
             return Ok(());
         }
     };
-    let resp = match req.send().await {
+    let resp = match client.sent(req).await {
         Ok(r) => r,
         Err(_) => {
             sock.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;

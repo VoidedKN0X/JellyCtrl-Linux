@@ -24,6 +24,7 @@ mod intact;
 mod music;
 mod player;
 mod rt;
+mod saved;
 mod theme;
 mod ui;
 

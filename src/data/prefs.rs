@@ -195,9 +195,7 @@ pub fn read_fresh() -> Prefs {
 }
 
 pub fn save(p: &Prefs) {
-    if let Ok(j) = serde_json::to_vec_pretty(p) {
-        let _ = crate::intact::write(&path(), &j);
-    }
+    crate::saved::json(p, |b| crate::intact::write(&path(), b));
     let _ = CACHE.try_with(|c| c.replace(Some(p.clone())));
     let list: Vec<_> = WATCHERS
         .try_with(|w| {

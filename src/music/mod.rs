@@ -104,6 +104,9 @@ struct Music {
     buffering: bool,
     ended: bool,
     reported: Option<String>,
+    /// Where the reported song was when last looked at: once another one plays, the player only knows that one's place.
+    last_place: i64,
+    moved: downloads::Moved,
     /// Songs that couldn't be played one after the other: the first one's place in the queue, and how many.
     failed: Option<(usize, u32)>,
     last_report: i64,
@@ -222,6 +225,8 @@ fn ensure() -> bool {
             buffering: false,
             ended: false,
             reported: None,
+            last_place: 0,
+            moved: Default::default(),
             failed: None,
             last_report: 0,
             tick: None,
@@ -376,7 +381,10 @@ fn track_started() {
     if current != reported {
         report_stop();
         if let Some(id) = current {
-            with(|m| m.reported = Some(id.clone()));
+            with(|m| {
+                m.reported = Some(id.clone());
+                m.last_place = 0;
+            });
             report(Report::Start, &id);
         }
     }
@@ -401,15 +409,33 @@ fn duration_ms() -> i64 {
     .unwrap_or(0)
 }
 
+/// Where the song that is stopped now got to. [now] is the player's place, [last] the reported song's half a second ago
+/// at most; [same]: the player still has that song. It ended by itself when it was that close to its end.
+fn stopped_place(same: bool, now: i64, last: i64, runtime: Option<i64>) -> i64 {
+    let at = if same { now.max(0) } else { last };
+    match runtime {
+        Some(end) if !same && end > 0 && at + 1500 >= end => end,
+        _ => at,
+    }
+}
+
 /// Sends a start / progress / stopped report for `item_id` to the server. A downloaded song played
 /// offline keeps its position on the phone until the server can be reached.
 fn report(kind: Report, item_id: &str) {
-    let Some((client, paused, runtime)) = with(|m| (m.client.clone(), !m.playing || m.ended, m.queue.iter().find(|e| e.item.id == item_id).and_then(|e| e.item.run_time_ticks))) else { return };
+    let Some((client, paused, runtime, same, last)) = with(|m| {
+        let same = m.queue.get(m.index).is_some_and(|e| e.item.id == item_id) && !m.hand.between();
+        (m.client.clone(), !m.playing || m.ended, m.queue.iter().find(|e| e.item.id == item_id).and_then(|e| e.item.run_time_ticks), same, m.last_place)
+    }) else {
+        return;
+    };
+    let place = if kind == Report::Stopped { stopped_place(same, position_ms(), last, runtime.map(ticks_to_ms)) } else { position_ms().max(0) };
+    // (A song that gave way to the next one played until now.)
+    let at = with(|m| m.moved.see(item_id, !paused || !same, place, now_ms())).unwrap_or_else(now_ms);
     let r = ProgressReport {
         item_id: item_id.to_string(),
         media_source_id: Some(item_id.to_string()),
         play_method: "DirectPlay".into(),
-        position_ticks: ms_to_ticks(position_ms().max(0)),
+        position_ticks: ms_to_ticks(place),
         is_paused: paused,
         playback_rate: 1.0,
         ..Default::default()
@@ -418,10 +444,13 @@ fn report(kind: Report, item_id: &str) {
     let id = item_id.to_string();
     let played = runtime.is_some_and(|rt| rt > 0 && r.position_ticks * 10 >= rt * 9);
     // ("Started" isn't a place yet.)
-    let place = if kind == Report::Start { None } else { downloads::place(&id, r.position_ticks, played) };
+    let place = if kind == Report::Start { None } else { downloads::place(&id, r.position_ticks, played, at) };
     if let Some(p) = place.clone().filter(|_| kind == Report::Stopped && downloads::local_file(&id).is_some()) {
         downloads::stopped_at(&p);
         downloads::keep_quietly(p);
+    }
+    if let Some(p) = place.as_ref().filter(|_| kind == Report::Progress && !paused && downloads::local_file(&id).is_some()) {
+        downloads::plays_at(p);
     }
     reports::send(kind, item_id, async move {
         let res = rt::run(async move {
@@ -475,6 +504,12 @@ fn start_tick() {
             return glib::ControlFlow::Break;
         }
         {
+            let now = position_ms();
+            with(|m| {
+                if !m.hand.between() && m.queue.get(m.index).is_some_and(|e| Some(&e.item.id) == m.reported.as_ref()) {
+                    m.last_place = now;
+                }
+            });
             progress(false);
             // Nobody looks at the position while the window is closed.
             if crate::is_foreground() {
@@ -589,6 +624,28 @@ fn shuffled(mut v: Vec<Entry>) -> Vec<Entry> {
     v
 }
 
+/// Whether starting `items` at `index` is something else than the song `now` or the `queue` it plays in.
+fn is_something_else(now: Option<&str>, queue: &[&str], items: &[&str], index: usize) -> bool {
+    items.get(index).copied() != now && items != queue
+}
+
+/// Something to play was chosen: a new queue. "Repeat one" was for the song before; it ends with it, unless that same
+/// song or queue is started again.
+fn start_queue(items: Vec<Item>, start: usize, shuffle: bool) {
+    with(|m| {
+        let ids = |q: &[Entry]| q.iter().map(|e| e.item.id.clone()).collect::<Vec<_>>();
+        // (Shuffled: the order it was started in.)
+        let queue = ids(m.original.as_deref().unwrap_or(&m.queue));
+        let queue: Vec<&str> = queue.iter().map(String::as_str).collect();
+        let new: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        let now = m.queue.get(m.index).map(|e| e.item.id.as_str());
+        if m.repeat == Repeat::One && !new.is_empty() && is_something_else(now, &queue, &new, start) {
+            m.repeat = Repeat::Off;
+        }
+    });
+    set_queue(items, start, shuffle);
+}
+
 /// Replaces the queue and plays from `start`.
 fn set_queue(items: Vec<Item>, start: usize, shuffle: bool) {
     if items.is_empty() || !ensure() {
@@ -682,7 +739,7 @@ pub fn play_items(_win: &Window, items: Vec<Item>, index: usize, shuffle: bool) 
     let playable: Vec<Item> = items.iter().filter(|i| is_audio(i)).cloned().collect();
     // The index counted in the playable songs.
     let start = items.get(index).and_then(|it| playable.iter().position(|p| p.id == it.id)).unwrap_or(0);
-    set_queue(playable, start, shuffle);
+    start_queue(playable, start, shuffle);
 }
 
 /// Plays an album, artist, playlist or music library (optionally shuffled).
@@ -692,7 +749,7 @@ pub fn play_container(_win: &Window, item: &Item, shuffle: bool) {
         if tracks.is_empty() {
             toast(t("No tracks found"));
         } else {
-            set_queue(tracks, 0, false);
+            start_queue(tracks, 0, false);
         }
     });
 }
@@ -721,7 +778,7 @@ pub fn instant_mix(_win: &Window, item: &Item) {
         if mix.is_empty() {
             toast(t("No instant mix available"));
         } else {
-            set_queue(mix, 0, false);
+            start_queue(mix, 0, false);
         }
     });
 }
@@ -901,4 +958,37 @@ pub fn muted() -> bool {
 /// The id of the song playing, if any.
 pub fn current_item_id() -> Option<String> {
     with(|m| m.queue.get(m.index).map(|e| e.item.id.clone())).flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_something_else, stopped_place};
+
+    #[test]
+    fn repeat_one_ends_when_something_else_is_started() {
+        let album = ["a", "b", "c"];
+        for (now, queue, items, index) in [
+            (Some("b"), &album[..], &["x"][..], 0),
+            (Some("b"), &album[..], &["x", "y"][..], 1),
+            // One song of the album by itself is another queue.
+            (Some("b"), &album[..], &["c"][..], 0),
+            (None, &[][..], &album[..], 0),
+        ] {
+            assert!(is_something_else(now, queue, items, index), "{items:?}");
+        }
+        // The same song again, or another one of the same queue.
+        assert!(!is_something_else(Some("b"), &album, &["b"], 0));
+        assert!(!is_something_else(Some("b"), &album, &["x", "b"], 1));
+        assert!(!is_something_else(Some("b"), &album, &album, 2));
+    }
+
+    #[test]
+    fn a_song_that_ends_by_itself_stops_at_its_end() {
+        // The next one plays already (place 0): the last place of the one that ended counts.
+        assert_eq!(stopped_place(false, 40, 29_600, Some(30_000)), 30_000);
+        assert_eq!(stopped_place(false, 0, 12_000, Some(30_000)), 12_000);
+        assert_eq!(stopped_place(false, 0, 12_000, None), 12_000);
+        // Stopped or skipped by hand: the player's own place.
+        assert_eq!(stopped_place(true, 7_000, 6_600, Some(30_000)), 7_000);
+    }
 }

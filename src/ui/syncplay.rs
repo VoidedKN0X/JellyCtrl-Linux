@@ -138,6 +138,7 @@ pub fn open(win: &Window) {
                     }
                     groups.replace(Some(list));
                 }
+                rt::finger_up().await;
                 fill();
             });
         })
@@ -147,7 +148,13 @@ pub fn open(win: &Window) {
     page.connect_shown(|_| syncplay::set_screen_open(true));
     {
         let fill = fill.clone();
-        syncplay::watch(&body, move || fill());
+        syncplay::watch(&body, move || {
+            let fill = fill.clone();
+            rt::spawn_local(async move {
+                rt::finger_up().await;
+                fill();
+            });
+        });
     }
     {
         let (load, b) = (load.clone(), body.downgrade());

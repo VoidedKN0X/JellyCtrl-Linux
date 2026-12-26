@@ -806,5 +806,8 @@
 "They take up {size}. They belong to downloads that are no longer in the list, so JellyCtrl can't play them. To get one back instead, download its title again.": "Ils occupent {size}. Ils viennent de téléchargements qui ne sont plus dans la liste, donc JellyCtrl ne peut pas les lire. Pour en récupérer un, téléchargez à nouveau le titre.",
 "Not every file could be removed. Try again.": "Certains fichiers n'ont pas pu être supprimés. Réessayez.",
 "{n} file, {size}": "{n} fichier, {size}",
-"{n} files, {size}": "{n} fichiers, {size}"
+"{n} files, {size}": "{n} fichiers, {size}",
+"This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
+"Touch the fingerprint sensor": "Touchez le capteur d'empreintes",
+"Sign in again": "Se reconnecter"
 }

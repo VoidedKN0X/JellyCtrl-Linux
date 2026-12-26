@@ -221,7 +221,10 @@ fn content(win: &Window, client: &Client, d: HomeData) -> gtk::Widget {
 /// Scrolls, and a pull down at the top refreshes.
 fn pullable(child: &impl IsA<gtk::Widget>) -> gtk::Widget {
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(child).build();
-    crate::ui::pull::on_pull(&sc, refresh);
+    crate::ui::pull::on_pull(&sc, || {
+        crate::api::ask_again();
+        refresh();
+    });
     sc.upcast()
 }
 
@@ -318,6 +321,7 @@ fn featured(win: &Window, client: &Client, items: &[Item]) -> gtk::Widget {
         let details = gtk::Button::builder().css_classes(["secondary-button"]).build();
         details.set_child(Some(&adw::ButtonContent::builder().icon_name("help-about-symbolic").label(t("Details")).build()));
         let (w, it) = (win.clone(), item.clone());
+        crate::ui::fit::button(&details);
         details.connect_clicked(move |_| crate::ui::nav::open_item(&w, &it));
         buttons.append(&details);
         info.append(&buttons);

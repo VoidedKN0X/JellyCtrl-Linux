@@ -29,6 +29,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub struct ApiError {
     pub status: u16,
     pub message: String,
+    /// A web page came instead of Jellyfin's answer, for example of a proxy or a VPN in between.
+    pub page: bool,
 }
 
 impl std::fmt::Display for ApiError {
@@ -200,7 +202,96 @@ pub struct Client {
     pub device_name: String,
 }
 
+// ---------- A refused sign-in ----------
+
+#[derive(Default)]
+struct Known {
+    /// Jellyfin refused them: not sent again by a timer or a page, until [ask_again], a new sign-in or a new start.
+    /// (What stands before a server may block an address after a few tries.)
+    refused: HashSet<u64>,
+    /// The server really took them.
+    taken: HashSet<u64>,
+}
+
+static KNOWN: std::sync::LazyLock<Mutex<Known>> = std::sync::LazyLock::new(Default::default);
+static FIRST: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn known() -> std::sync::MutexGuard<'static, Known> {
+    KNOWN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The person wants it tried again: a pull or "Retry".
+pub fn ask_again() {
+    known().refused.clear();
+}
+
+/// Jellyfin answers with JSON or plain text; a web page is somebody else's.
+fn is_page(text: &str) -> bool {
+    text.trim_start().starts_with('<')
+}
+
+/// Jellyfin itself doesn't take the sign-in: a 401 without a word, and with the header it puts on all its answers. A
+/// page of a proxy or a VPN in between has other ones, and goes away by itself.
+pub fn says_refused(status: u16, headers: &reqwest::header::HeaderMap) -> bool {
+    let empty = headers.get("content-length").is_none_or(|l| l.as_bytes() == b"0") && !headers.contains_key("content-type");
+    status == 401 && empty && headers.contains_key("x-response-time-ms")
+}
+
+/// An answer to a request whose sign-in was taken.
+fn took(status: u16) -> bool {
+    !matches!(status, 401 | 403) && status < 500
+}
+
+/// Leave to send the sign-in, from [Client::turn] to [Turn::answered].
+pub struct Turn(Option<u64>, Option<tokio::sync::MutexGuard<'static, ()>>);
+
+impl Turn {
+    /// [status]: of the answer, None without one.
+    pub fn answered(self, status: Option<u16>, refused: bool) {
+        let Turn(Some(m), first) = self else { return };
+        let mut k = known();
+        drop(first);
+        if refused {
+            k.refused.insert(m);
+            k.taken.remove(&m);
+        } else if status.is_some_and(took) {
+            // (No answer, or one of something in between, doesn't say whether the sign-in is good.)
+            k.taken.insert(m);
+        }
+    }
+}
+
 impl Client {
+    /// Before anything goes out with the sign-in: refused ones stay here, and until the server has taken one
+    /// once, one request goes ahead of the others.
+    pub async fn turn(&self) -> std::result::Result<Turn, ApiError> {
+        use std::hash::{Hash, Hasher};
+        let Some(token) = self.token.as_deref().filter(|t| !t.is_empty()) else { return Ok(Turn(None, None)) };
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&self.base_url, token).hash(&mut h);
+        let m = h.finish();
+        let mut first = None;
+        if !known().taken.contains(&m) {
+            // (Not longer than this for one that gets no answer.)
+            first = tokio::time::timeout(Duration::from_secs(10), FIRST.lock()).await.ok();
+            if known().taken.contains(&m) {
+                first = None;
+            }
+        }
+        if known().refused.contains(&m) {
+            return Err(ApiError { status: 401, message: crate::i18n::t("Unauthorized - sign in again").into(), page: false });
+        }
+        Ok(Turn(Some(m), first))
+    }
+
+    /// Sends a request made with [Client::authorize] to this server.
+    pub async fn sent(&self, req: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+        let turn = self.turn().await?;
+        let r = req.send().await;
+        turn.answered(r.as_ref().ok().map(|r| r.status().as_u16()), r.as_ref().is_ok_and(|r| says_refused(r.status().as_u16(), r.headers())));
+        Ok(r?)
+    }
+
     pub fn new(base_url: &str, token: Option<String>, user_id: Option<String>, device_id: &str) -> Self {
         Self { base_url: normalize_base_url(base_url), token, user_id, device_id: device_id.into(), device_name: device_name() }
     }
@@ -313,12 +404,13 @@ impl Client {
         } else if method == reqwest::Method::POST || method == reqwest::Method::PUT {
             req = req.header("Content-Length", "0");
         }
-        let resp = match req.send().await {
+        // (A password typed wrong is no refusal of the sign-in that is saved.)
+        let resp = match if password { req.send().await.map_err(Into::into) } else { self.sent(req).await } {
             Ok(r) => r,
             Err(e) => {
-                return Err(match moved_to(&e) {
-                    Some(host) => ApiError { status: 0, message: crate::i18n::f("The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.", &[("host", &host)]) }.into(),
-                    None => e.into(),
+                return Err(match e.downcast_ref::<reqwest::Error>().and_then(moved_to) {
+                    Some(host) => ApiError { status: 0, message: crate::i18n::f("The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in JellyCtrl.", &[("host", &host)]), page: false }.into(),
+                    None => e,
                 });
             }
         };
@@ -335,7 +427,7 @@ impl Client {
                     if t.is_empty() || t.starts_with('<') { format!("HTTP {status}") } else { t }
                 }
             };
-            return Err(ApiError { status, message }.into());
+            return Err(ApiError { status, message, page: is_page(&text) }.into());
         }
         Ok(text)
     }
@@ -361,10 +453,10 @@ impl Client {
     /// The bytes at `url` (images, subtitles, trickplay tiles), authenticated when it's on this server.
     pub async fn get_bytes(&self, url: &str) -> Result<Vec<u8>> {
         let req = self.authorize(http().get(url), url, false)?;
-        let resp = req.send().await?;
+        let resp = if self.owns_url(url) { self.sent(req).await? } else { req.send().await? };
         let status = resp.status().as_u16();
         if !(200..300).contains(&status) {
-            return Err(ApiError { status, message: format!("HTTP {status}") }.into());
+            return Err(ApiError { status, message: format!("HTTP {status}"), page: false }.into());
         }
         Ok(resp.bytes().await?.to_vec())
     }
@@ -544,6 +636,64 @@ mod redirect_tests {
             let (c, seen) = moved(status, &other.base_url);
             assert!(c.execute(Method::POST, "old", &Q::new(), Some(&serde_json::json!({"a": 1}))).await.is_err());
             assert_eq!((seen.lock().unwrap().len(), there.lock().unwrap().len()), (1, 0));
+        }
+    }
+
+    /// A server that gives this answer to every request, and how many it got.
+    fn answers(head: &'static str, said: &'static str) -> (Client, std::sync::Arc<Mutex<usize>>) {
+        answers_at(std::net::TcpListener::bind("127.0.0.1:0").unwrap(), head, said)
+    }
+
+    fn answers_at(l: std::net::TcpListener, head: &'static str, said: &'static str) -> (Client, std::sync::Arc<Mutex<usize>>) {
+        use std::io::{Read, Write};
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let count = std::sync::Arc::new(Mutex::new(0));
+        let n = count.clone();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let _ = c.read(&mut [0u8; 4096]);
+                *n.lock().unwrap() += 1;
+                let _ = write!(c, "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{said}", said.len());
+            }
+        });
+        approve_cleartext(&base);
+        (Client::new(&base, Some("old".into()), None, "device"), count)
+    }
+
+    #[tokio::test]
+    async fn a_refused_sign_in_is_sent_once() {
+        let (c, count) = answers("401 Unauthorized\r\nX-Response-Time-ms: 1.5", "");
+        // Several at once, as at a start: one goes ahead, and the others aren't sent.
+        let q = Q::new();
+        let r = futures_util::join!(c.get_text("a", &q), c.get_text("b", &q), c.get_text("c", &q));
+        for e in [r.0, r.1, r.2, c.get_text("d", &Q::new()).await] {
+            assert!(e.unwrap_err().downcast_ref::<ApiError>().is_some_and(|a| a.status == 401));
+        }
+        assert!(c.get_bytes(&c.url("Items/1/Images/Primary", &Q::new())).await.is_err());
+        assert_eq!(*count.lock().unwrap(), 1);
+        // A new sign-in goes out, and a password is always sent.
+        let new = Client { token: Some("new".into()), ..c.clone() };
+        assert!(new.get_text("a", &Q::new()).await.is_err());
+        assert!(c.execute(reqwest::Method::POST, "Users/AuthenticateByName", &Q::new(), None).await.is_err());
+        assert_eq!(*count.lock().unwrap(), 3);
+        // Asked for by a tap: once more.
+        ask_again();
+        assert!(c.get_text("a", &Q::new()).await.is_err() && c.get_text("b", &Q::new()).await.is_err());
+        assert_eq!(*count.lock().unwrap(), 4);
+        // At first there is no connection, and then the sign-in is refused: still one request.
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        approve_cleartext(&format!("http://{closed}"));
+        let c = Client::new(&format!("http://{closed}"), Some("old".into()), None, "device");
+        assert!(c.get_text("a", &q).await.unwrap_err().downcast_ref::<ApiError>().is_none_or(|a| a.status == 0));
+        let count = answers_at(std::net::TcpListener::bind(closed).unwrap(), "401 Unauthorized\r\nX-Response-Time-ms: 1.5", "").1;
+        let r = futures_util::join!(c.get_text("a", &q), c.get_text("b", &q), c.get_text("c", &q));
+        assert!(r.0.is_err() && r.1.is_err() && r.2.is_err());
+        assert_eq!(*count.lock().unwrap(), 1);
+        // What stands in between isn't Jellyfin: it goes on trying.
+        for (head, said) in [("401 Unauthorized", ""), ("401 Unauthorized\r\nContent-Type: text/html", "<html>Sign in</html>"), ("403 Forbidden\r\nX-Response-Time-ms: 1.5", ""), ("502 Bad Gateway", "")] {
+            let (c, count) = answers(head, said);
+            assert!(c.get_text("a", &Q::new()).await.is_err() && c.get_text("b", &Q::new()).await.is_err());
+            assert_eq!(*count.lock().unwrap(), 2, "{head}");
         }
     }
 }

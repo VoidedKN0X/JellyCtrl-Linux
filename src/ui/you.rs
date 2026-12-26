@@ -41,7 +41,7 @@ pub fn open(win: &Window) {
     let addr = acc.server_url.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/').to_string();
     names.append(&gtk::Label::builder().label(if addr.is_empty() { acc.server_name.clone() } else { addr }).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["mono", "dim-label"]).build());
     if acc.server_url.to_lowercase().starts_with("http://") {
-        names.append(&gtk::Label::builder().label(t("Not encrypted (HTTP)")).xalign(0.0).css_classes(["mono", "error-text"]).build());
+        names.append(&gtk::Label::builder().label(t("Not encrypted (HTTP)")).xalign(0.0).wrap(true).css_classes(["mono", "error-text"]).build());
     }
     header.append(&names);
     body.append(&header);

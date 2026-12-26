@@ -94,6 +94,10 @@ phone's accent colour with "Colour from wallpaper", on by default, or from Jelly
 solid rounded cards, a floating pill tab bar that blurs what scrolls under it, and "Reduce transparency" for a solid one), light,
 dark and black themes, a tablet layout, and English, Dutch, French and German (following the phone's language).
 
+**Short vibrations** when you switch tabs, flip a switch or type your PIN; a firmer one when you hold an item and after a
+wrong PIN. They follow the phone's own feedback setting (feedbackd): on silent nothing vibrates. The app has no switch of
+its own for them.
+
 Not possible on Phosh: hiding the app in screenshots and in the app switcher (no such feature
 exists for apps there), picture-in-picture, choosing between Android's Media3 and mpv players (there's one GStreamer
 player here, with the server converting what it can't play) and its hardware-decoding switch (the

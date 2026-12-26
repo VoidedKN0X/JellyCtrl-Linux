@@ -141,13 +141,25 @@ fn prefix_icon(row: &adw::ActionRow, icon: Option<&str>) {
     }
 }
 
+/// For a row whose description comes from a server or a file: that one may be a page long, so it ends after twelve lines.
+pub fn at_most_12(r: &adw::ActionRow) {
+    if large_text() {
+        r.set_subtitle_lines(12);
+    }
+}
+
+/// Text so large (above 1.35 times) that what stands side by side goes under each other, and a longer text gets the lines it needs.
+pub fn large_text() -> bool {
+    gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()) > 98304 * 27 / 20
+}
+
 /// A row with a title and optional subtitle and icon. Not tappable.
 pub fn row(title: &str, subtitle: Option<&str>, icon: Option<&str>) -> adw::ActionRow {
     let r = adw::ActionRow::builder().title(glib::markup_escape_text(title)).build();
     if let Some(s) = subtitle.filter(|s| !s.is_empty()) {
         r.set_subtitle(&glib::markup_escape_text(s));
     }
-    r.set_subtitle_lines(4);
+    r.set_subtitle_lines(if large_text() { 0 } else { 4 });
     prefix_icon(&r, icon);
     r
 }
@@ -314,9 +326,30 @@ pub fn loading() -> gtk::Widget {
     s.upcast()
 }
 
-/// "Couldn't load this" with the reason and a Retry button.
+/// "Couldn't load this" with the reason and a Retry button; with "Sign in again" when the server refused the sign-in.
 pub fn error_view(err: &anyhow::Error, retry: impl Fn() + 'static) -> adw::StatusPage {
-    empty_with_button("dialog-warning-symbolic", t("Couldn't load this"), Some(&crate::ui::util::humanize(err)), t("Retry"), retry)
+    let retry = move || {
+        crate::api::ask_again();
+        retry();
+    };
+    let page = empty_with_button("dialog-warning-symbolic", t("Couldn't load this"), Some(&crate::ui::util::humanize(err)), t("Retry"), retry);
+    if crate::ui::util::is_unauthorized(err) {
+        if let Some(b) = page.child() {
+            page.set_child(None::<&gtk::Widget>);
+            let both = gtk::Box::new(gtk::Orientation::Vertical, 10);
+            let again = gtk::Button::builder().label(t("Sign in again")).halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
+            again.connect_clicked(|_| {
+                if let Some(w) = crate::ui::window::Window::current() {
+                    crate::ui::signin::open_add(&w);
+                }
+            });
+            b.remove_css_class("suggested-action");
+            both.append(&again);
+            both.append(&b);
+            page.set_child(Some(&both));
+        }
+    }
+    page
 }
 
 /// A screen area that is loading, failed, or shows content. `load` runs on Tokio; `show` builds the
@@ -353,6 +386,7 @@ impl<T: Send + 'static> Loader<T> {
         }
         rt::spawn_local(async move {
             let r = rt::run(fut).await;
+            rt::finger_up().await;
             me.quiet.set(true);
             match r {
                 Ok(v) => {
@@ -414,6 +448,7 @@ pub fn cta(label: &str, icon: Option<&str>, on: impl Fn(&gtk::Button) + 'static)
         Some(i) => b.set_child(Some(&adw::ButtonContent::builder().label(label).icon_name(i).build())),
         None => b.set_child(Some(&gtk::Label::builder().label(label).ellipsize(gtk::pango::EllipsizeMode::End).build())),
     }
+    crate::ui::fit::button(&b);
     b.connect_clicked(on);
     b
 }

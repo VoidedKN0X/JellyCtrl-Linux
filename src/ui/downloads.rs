@@ -30,6 +30,7 @@ pub fn downloadable(item: &Item) -> bool {
 }
 
 /// For testing on a device (JELLYCTRL_PAGE=download/<item id>): starts downloading that item.
+#[cfg(feature = "testhooks")]
 pub fn test_download(win: &Window, id: &str) {
     let Some(c) = accounts::client() else { return };
     let (w, id) = (win.clone(), id.to_string());

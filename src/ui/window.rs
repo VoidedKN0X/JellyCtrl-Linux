@@ -50,6 +50,7 @@ impl Window {
             .height_request(294)
             .build();
         crate::ui::cover::install(&win, &overlay);
+        crate::rt::watch_touch(&win);
         // No text field takes the focus by itself (that pops up the phone's keyboard when a page
         // or tab opens): only after you touch the window or use its keys.
         {
@@ -289,6 +290,15 @@ impl Window {
         }
         crate::data::accounts::changed();
         tell_unreadable(self.widget());
+        let me = self.clone();
+        crate::saved::on_failure(move || {
+            let now = me.widget().is_visible() && !(crate::data::lock::enabled() && !crate::data::lock::is_open());
+            if now {
+                me.toast(crate::i18n::t("This couldn't be saved. Is this phone's storage full?"));
+            }
+            now
+        });
+        crate::saved::later();
     }
 }
 

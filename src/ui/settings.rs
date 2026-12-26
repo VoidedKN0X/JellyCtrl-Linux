@@ -276,7 +276,6 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
             |_| {},
         );
         let w = win.clone();
-        let fp2 = fp.clone();
         // Turning it on needs a fingerprint match first.
         fp.connect_active_notify(move |r| {
             if r.is_active() == lock::biometric_enabled() {
@@ -286,23 +285,19 @@ fn privacy_group(win: &Window, s: &prefs::Prefs) -> Group {
                 lock::disable_biometric();
                 return;
             }
-            let (w, fp2) = (w.clone(), fp2.clone());
-            rt::spawn_local(async move {
-                let fingers = crate::ui::lock::fingers().await;
-                if fingers.as_deref().is_none_or(str::is_empty) {
-                    w.toast(t("Set up a fingerprint on this phone first"));
-                    fp2.set_active(false);
-                    return;
+            let w2 = w.clone();
+            crate::ui::lock::turn_on_finger(&w, move |ok| {
+                if ok {
+                    w2.toast(t("Saved"));
                 }
-                w.toast(t("Confirm your fingerprint"));
-                if crate::ui::lock::verify_fingerprint().await && lock::enable_biometric(&fingers.unwrap_or_default()) {
-                    w.toast(t("Saved"));
-                } else {
-                    w.toast(t("Couldn't set up fingerprint unlock"));
-                    fp2.set_active(false);
+                // (Settings was built again when the PIN page closed: this once more, with the switch as it is.)
+                if let Some(p) = w2.nav().visible_page() {
+                    p.emit_by_name::<()>("showing", &[]);
                 }
             });
         });
+        // Left without the PIN: the switch shows the real state again.
+        fp.connect_map(|r| r.set_active(lock::biometric_enabled()));
         g.add(&fp);
         g.add(&widgets::choice_row(win, t("Lock again"), Some("preferences-system-time-symbolic"), lock_timeouts(), s.lock_timeout.clone(), |v| update(|p| p.lock_timeout = v)));
     }

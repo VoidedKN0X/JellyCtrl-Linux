@@ -74,7 +74,10 @@ pub fn set_played(win: &Window, id: &str, played: bool, undo: impl FnOnce() + 's
     rt::spawn_local(async move {
         let r = rt::run(async move { accounts::require()?.set_played(&id2, played).await }).await;
         match r {
-            Ok(()) => crate::ui::events::emit(&id, Some(played), None),
+            Ok(()) => {
+                crate::data::downloads::marked(&id, played);
+                crate::ui::events::emit(&id, Some(played), None)
+            }
             Err(e) => {
                 undo();
                 w.toast(&humanize(&e));

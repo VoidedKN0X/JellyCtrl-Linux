@@ -116,7 +116,16 @@ async fn session(c: &Client, tx: &async_channel::Sender<Event>) -> bool {
     let Ok(mut req) = ws_url.into_client_request() else { return false };
     let Ok(h) = c.auth_header().parse() else { return false };
     req.headers_mut().insert("Authorization", h);
-    let ws = match tokio::time::timeout(Duration::from_secs(20), tokio_tungstenite::connect_async(req)).await {
+    // (Refused: nothing goes out, and the loop above looks again later.)
+    let Ok(turn) = c.turn().await else { return false };
+    let answer = tokio::time::timeout(Duration::from_secs(20), tokio_tungstenite::connect_async(req)).await;
+    let status = match &answer {
+        Ok(Ok(_)) => Some(101),
+        Ok(Err(tokio_tungstenite::tungstenite::Error::Http(r))) => Some(r.status().as_u16()),
+        _ => None,
+    };
+    turn.answered(status, matches!(&answer, Ok(Err(tokio_tungstenite::tungstenite::Error::Http(r))) if crate::api::says_refused(r.status().as_u16(), r.headers())));
+    let ws = match answer {
         Ok(Ok((ws, _))) => ws,
         Ok(Err(e)) => {
             tracing::info!("live connection failed: {e}");

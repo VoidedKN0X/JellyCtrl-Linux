@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 pub mod unreadable;
+pub mod fit;
 pub mod actions;
 pub mod backup;
 pub mod admin;
@@ -39,6 +40,9 @@ use window::Window;
 /// "you", "settings", "downloads", "favorites", "livetv", "remote", "syncplay", "admin",
 /// "now-playing", "play/<id>", "app-lock", or a tab name.
 pub fn open_target(win: &Window, target: &str) {
+    if lock::opens_later(target) {
+        return;
+    }
     let parts: Vec<&str> = target.split('/').collect();
     let arg = parts.get(1).copied().unwrap_or("");
     match parts[0] {
@@ -58,6 +62,7 @@ pub fn open_target(win: &Window, target: &str) {
         "library" => library::open_library(win, arg, parts.get(2).copied().unwrap_or(""), parts.get(3).copied()),
         "play" if !arg.is_empty() => crate::player::play(win, arg, parts.get(2).and_then(|m| m.parse().ok())),
         "you" => you::open(win),
+        #[cfg(feature = "testhooks")]
         "toast" => win.toast("A message that is long enough to wrap over two lines"),
         "settings" => settings::open(win),
         "home-layout" => home_layout::open(win),
@@ -66,10 +71,12 @@ pub fn open_target(win: &Window, target: &str) {
         "accounts" => you::accounts_page(win),
         "quick-connect" => you::quick_connect(win),
         "downloads" => downloads::open(win),
+        #[cfg(feature = "testhooks")]
         "download" if !arg.is_empty() => downloads::test_download(win, arg),
         // offline-position/<id>/<ticks>: as if the download was watched offline that far.
+        #[cfg(feature = "testhooks")]
         "offline-position" if !arg.is_empty() => {
-            if let Some(p) = crate::data::downloads::place(arg, parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(0), false) {
+            if let Some(p) = crate::data::downloads::place(arg, parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(0), false, crate::data::downloads::now_ms()) {
                 crate::data::downloads::keep(p);
             }
             downloads::open(win)

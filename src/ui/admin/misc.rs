@@ -372,6 +372,7 @@ pub fn open_activity(win: &Window) {
 pub(super) fn activity_row(a: &ActivityLogEntry) -> adw::ActionRow {
     let sub: Vec<String> = [a.short_overview.clone().or(a.overview.clone()), fmt::date_time(a.date.as_deref())].into_iter().flatten().filter(|s| !s.is_empty()).collect();
     let row = widgets::row(a.name.as_deref().unwrap_or(""), Some(&sub.join("\n")), None);
+    widgets::at_most_12(&row);
     let (icon, css) = match a.severity.as_deref() {
         Some("Error") | Some("Critical") => ("dialog-error-symbolic", "error-text"),
         Some("Warning") | Some("Warn") => ("dialog-warning-symbolic", "warning-text"),

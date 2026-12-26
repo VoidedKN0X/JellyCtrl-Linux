@@ -348,7 +348,7 @@ pub fn save(win: &Window) {
     let w = win.clone();
     d.save(Some(win.widget()), gtk::gio::Cancellable::NONE, move |r| {
         let Ok(file) = r else { return };
-        let ok = file.path().is_some_and(|path| std::fs::write(path, write(&prefs::load(), &now_iso())).is_ok());
+        let ok = file.path().is_some_and(|path| crate::data::save_as::write(&path, write(&prefs::load(), &now_iso()).as_bytes()).is_ok());
         w.toast(if ok { t("Settings saved") } else { t("Couldn't save the settings file") });
     });
 }

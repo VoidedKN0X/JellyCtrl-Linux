@@ -125,6 +125,10 @@ pub struct PendingProgress {
     pub runtime_ticks: Option<i64>,
     /// When it was watched, ms since 1970.
     pub at: i64,
+    /// A song that was heard to its end. That holds, whatever is played later: it has no place that a newer one
+    /// replaces. Only marking it by hand goes over it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub heard: bool,
 }
 
 // ---------------------------------------------------------------- the rules (DownloadPlan.kt)
@@ -325,7 +329,7 @@ fn emit(e: Event) {
     }
 }
 
-fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
@@ -403,8 +407,9 @@ fn load(s: &mut State, key: &Result<Option<[u8; 32]>, ()>) {
             // Positions from while the file couldn't be read come on top of what it holds.
             let new = std::mem::take(&mut s.pending);
             s.pending = crate::intact::parse(s.progress.path(), &b).0;
-            s.pending.retain(|x: &PendingProgress| !new.iter().any(|n| n.account_key == x.account_key && n.item_id == x.item_id));
-            s.pending.extend(new);
+            for p in new {
+                put_place(&mut s.pending, &s.arrived, p);
+            }
         }
         Read::Unreadable if s.progress.silent => {}
         _ => s.pending.clear(),
@@ -775,17 +780,19 @@ fn delete_parts(e: &Entry, keep: Option<&PathBuf>) {
     }
 }
 
-type Arrived = HashMap<(String, String), i64>;
+/// When the newest place was watched that the server got, by account and item; with `true`: the newest of those that go
+/// over a song heard to its end as well.
+type Arrived = HashMap<(String, String, bool), i64>;
 
 /// The server got a place of the same item that was watched later (or this one).
 fn known(arrived: &Arrived, p: &PendingProgress) -> bool {
-    arrived.get(&(p.account_key.clone(), p.item_id.clone())).is_some_and(|at| *at >= p.at)
+    arrived.get(&(p.account_key.clone(), p.item_id.clone(), p.heard)).is_some_and(|at| *at >= p.at)
 }
 
 /// Puts `p` among the places that wait, unless there's a newer one, here or on the server. True: there's something new.
 fn put_place(pending: &mut Vec<PendingProgress>, arrived: &Arrived, p: PendingProgress) -> bool {
     let same = |x: &PendingProgress| x.account_key == p.account_key && x.item_id == p.item_id;
-    if known(arrived, &p) || pending.iter().any(|x| same(x) && x.at > p.at) {
+    if known(arrived, &p) || pending.iter().any(|x| same(x) && (x.heard, x.at) > (p.heard, p.at)) {
         return false;
     }
     pending.retain(|x| !same(x));
@@ -797,30 +804,36 @@ fn put_place(pending: &mut Vec<PendingProgress>, arrived: &Arrived, p: PendingPr
     true
 }
 
-/// `p` is on the server: older ones that wait here may not go over it. True: there was one.
-fn place_arrived(pending: &mut Vec<PendingProgress>, arrived: &mut Arrived, p: &PendingProgress) -> bool {
-    let at = arrived.entry((p.account_key.clone(), p.item_id.clone())).or_insert(p.at);
-    *at = p.at.max(*at);
+/// `p` is on the server, or what was marked by `hand`: older ones that wait here may not go over it. True: there was one.
+fn place_arrived(pending: &mut Vec<PendingProgress>, arrived: &mut Arrived, p: &PendingProgress, hand: bool) -> bool {
+    for over_heard in [false, true] {
+        if !over_heard || hand || p.heard {
+            let at = arrived.entry((p.account_key.clone(), p.item_id.clone(), over_heard)).or_insert(p.at);
+            *at = p.at.max(*at);
+        }
+    }
     let n = pending.len();
     pending.retain(|x| !known(arrived, x));
     pending.len() != n
 }
 
 /// How far something is watched now, for [keep] and [arrived]. (Made with the report: when that fails later, this is
-/// still the time it was watched.)
-pub fn place(item_id: &str, position_ticks: i64, played: bool) -> Option<PendingProgress> {
+/// still the time it was watched. `at`: see [Moved].)
+pub fn place(item_id: &str, position_ticks: i64, played: bool, at: i64) -> Option<PendingProgress> {
     ensure();
     let entry = find(item_id);
     let account = entry.as_ref().map(|e| e.account_key.clone()).or_else(|| accounts::active().map(|s| s.account.key()));
     let account_key = account?;
-    let runtime = entry.as_ref().and_then(|e| e.item().run_time_ticks);
+    let item = entry.as_ref().map(|e| e.item());
+    let runtime = item.as_ref().and_then(|i| i.run_time_ticks);
+    let heard = played && item.is_some_and(|i| i.kind() == "Audio");
     let (position, runtime) = if played {
         let r = runtime.unwrap_or(position_ticks).max(1);
         (r, Some(r))
     } else {
         (position_ticks, runtime)
     };
-    Some(PendingProgress { account_key, item_id: entry.map(|e| e.item_id).unwrap_or_else(|| item_id.to_string()), position_ticks: position, runtime_ticks: runtime, at: now_ms() })
+    Some(PendingProgress { account_key, item_id: entry.map(|e| e.item_id).unwrap_or_else(|| item_id.to_string()), position_ticks: position, runtime_ticks: runtime, at, heard })
 }
 
 /// Remembers how far a download was watched (or that it was finished), to send to the server once it can be reached.
@@ -862,10 +875,99 @@ pub fn stopped_at(p: &PendingProgress) {
     });
 }
 
+/// When a film or song last went on: while it's paused the time stands still too, or a film paused here, watched to its
+/// end elsewhere and closed here later would have the newest place.
+#[derive(Default)]
+pub struct Moved {
+    id: String,
+    place_ms: i64,
+    at: i64,
+}
+
+impl Moved {
+    /// Its state `now`; gives when it last went on. (A jump while paused counts as well.)
+    pub fn see(&mut self, id: &str, playing: bool, place_ms: i64, now: i64) -> i64 {
+        if playing || self.id != id || (place_ms - self.place_ms).abs() > 1000 {
+            *self = Moved { id: id.to_string(), place_ms, at: now };
+        }
+        self.at
+    }
+}
+
+/// While it plays: once a minute the download has the place too, for when the app is killed before "stopped".
+pub fn plays_at(p: &PendingProgress) {
+    static LAST: Mutex<Option<(String, i64)>> = Mutex::new(None);
+    if minute_over(&mut LAST.lock().unwrap(), &p.item_id, p.at) {
+        stopped_at(p);
+    }
+}
+
+/// (The first time only from then on.)
+fn minute_over(last: &mut Option<(String, i64)>, id: &str, at: i64) -> bool {
+    let due = match last {
+        Some((i, t)) if i == id => at - *t >= 60_000,
+        _ => {
+            *last = Some((id.to_string(), at));
+            false
+        }
+    };
+    if due {
+        *last = Some((id.to_string(), at));
+    }
+    due
+}
+
 /// When the item was last watched, as it says itself.
 fn watched_at(item: &Item) -> i64 {
     let date = item.user_data.as_ref().and_then(|u| u.last_played_date.as_deref());
     date.and_then(|d| gtk::glib::DateTime::from_iso8601(d, Some(&gtk::glib::TimeZone::utc())).ok()).map_or(0, |d| d.to_unix() * 1000)
+}
+
+/// The server says it was watched after the place that waits here. (Its clock and the phone's may differ a little: a
+/// minute doesn't count.)
+fn newer_there(there: i64, here: i64) -> bool {
+    there > here + 60_000
+}
+
+/// Marked as watched (or not) by hand, on the server too: the download says the same, and an older place that waits
+/// doesn't go over it. `id`: an item, or a whole season or series.
+pub fn marked(id: &str, played: bool) {
+    let Some(account) = accounts::active().map(|s| s.account.key()) else { return };
+    ensure();
+    with(|s| {
+        let at = now_ms();
+        let mut done = vec![];
+        for e in s.entries.iter_mut().filter(|e| e.account_key == account) {
+            let mut item = e.item();
+            if is_part_of(&item, id) {
+                mark(&mut item, played, at);
+                e.item_json = serde_json::to_string(&item).unwrap_or_default();
+                done.push(e.item_id.clone());
+            }
+        }
+        if !done.is_empty() {
+            save_index(s);
+        }
+        // (Its download may be gone while what was heard still waits.)
+        done.extend(s.pending.iter().filter(|p| p.account_key == account && Item::same_id(&p.item_id, id)).map(|p| p.item_id.clone()));
+        for item_id in done {
+            let p = PendingProgress { account_key: account.clone(), item_id, position_ticks: 0, runtime_ticks: None, at, heard: false };
+            if place_arrived(&mut s.pending, &mut s.arrived, &p, true) {
+                save_progress(s);
+            }
+        }
+    });
+}
+
+fn is_part_of(item: &Item, id: &str) -> bool {
+    Item::same_id(&item.id, id) || [&item.series_id, &item.season_id].into_iter().flatten().any(|x| Item::same_id(x, id))
+}
+
+fn mark(item: &mut Item, played: bool, at: i64) {
+    let u = item.user_data.get_or_insert_with(Default::default);
+    u.played = played;
+    u.playback_position_ticks = 0;
+    u.last_played_date = Some(iso(at));
 }
 
 /// Gives `item` the place `p`, unless it was watched after that. True: it has it now.
@@ -888,7 +990,10 @@ pub fn with_kept_place(item: &Item, account: &str) -> Item {
     let mut item = item.clone();
     let kept = with(|s| s.pending.iter().find(|p| p.account_key == account && Item::same_id(&p.item_id, &item.id)).cloned());
     if let Some(p) = kept {
-        set_place(&mut item, &p);
+        if !set_place(&mut item, &p) && p.heard {
+            // Played again since: it still was heard.
+            item.user_data.get_or_insert_with(Default::default).played = true;
+        }
     }
     item
 }
@@ -900,7 +1005,7 @@ fn iso(at_ms: i64) -> String {
 /// The server got this place.
 pub fn arrived(p: &PendingProgress) {
     with(|s| {
-        if place_arrived(&mut s.pending, &mut s.arrived, p) {
+        if place_arrived(&mut s.pending, &mut s.arrived, p, false) {
             save_progress(s);
         }
     });
@@ -1124,7 +1229,10 @@ async fn download(entry: &Entry, client: &Client) -> Result<(), Outcome> {
         if existing > 0 {
             req = req.header("Range", format!("bytes={existing}-"));
         }
-        let resp = req.send().await.map_err(|e| Outcome::Retry(crate::ui::util::humanize(&e.into())))?;
+        let resp = client.sent(req).await.map_err(|e| {
+            let said = crate::ui::util::humanize(&e);
+            if crate::ui::util::is_unauthorized(&e) { Outcome::Fail(said) } else { Outcome::Retry(said) }
+        })?;
         let code = resp.status().as_u16();
         let resumed = match answer(code, existing) {
             Answer::Resume => true,
@@ -1233,6 +1341,38 @@ async fn save_subtitles(client: &Client, item: &Item, base: &str, converted: boo
     out
 }
 
+/// The server says no to a place for good: the item is gone, or this account can't change it. (Not a web page: that
+/// comes from something in between, and the place waits until Jellyfin itself answers.)
+fn says_no(e: &crate::api::ApiError) -> bool {
+    !e.page && matches!(e.status, 400 | 403 | 404)
+}
+
+/// Sends one of them. True when nothing is left to do for it; false when it waits.
+async fn send_place(client: &crate::api::Client, p: &PendingProgress) -> bool {
+    let no = |e: &anyhow::Error| e.downcast_ref::<crate::api::ApiError>().is_some_and(says_no);
+    let Some((pos, played)) = plan::progress_update(p) else { return true };
+    let there = match client.item(&p.item_id).await {
+        Ok(item) => watched_at(&item),
+        // (Without an answer it isn't known whether there is something newer.)
+        Err(e) => return no(&e),
+    };
+    // Watched later on another device: that place stays.
+    if !p.heard && newer_there(there, p.at) {
+        return true;
+    }
+    // A song that was played again since: when that was stays as the server has it.
+    let at = iso(if p.heard { p.at.max(there) } else { p.at });
+    let mut body = json!({"PlaybackPositionTicks": pos, "LastPlayedDate": at});
+    if played {
+        body["Played"] = json!(true);
+    }
+    let uid = client.user_id.clone().unwrap_or_default();
+    match client.post_unit(&format!("UserItems/{}/UserData", p.item_id), &Q::new().s("userId", uid), Some(&body)).await {
+        Ok(()) => true,
+        Err(e) => no(&e),
+    }
+}
+
 /// Sends the positions of downloads watched offline, for every account whose sign-in can be read.
 async fn flush_progress() {
     let pending = with(|s| if s.progress.unreadable { vec![] } else { s.pending.clone() });
@@ -1251,22 +1391,7 @@ async fn flush_progress() {
             Some(acc) => {
                 // The app lock keeps the sign-in sealed until you unlock: try again later.
                 let Some(client) = accounts::client_for(acc) else { continue };
-                match plan::progress_update(&p) {
-                    None => true,
-                    Some((pos, played)) => {
-                        let at = iso(p.at);
-                        let mut body = json!({"PlaybackPositionTicks": pos, "LastPlayedDate": at});
-                        if played {
-                            body["Played"] = json!(true);
-                        }
-                        let uid = client.user_id.clone().unwrap_or_default();
-                        match client.post_unit(&format!("UserItems/{}/UserData", p.item_id), &Q::new().s("userId", uid), Some(&body)).await {
-                            Ok(()) => true,
-                            // The item is gone, or this account can't change it: nothing more to do.
-                            Err(e) => e.downcast_ref::<crate::api::ApiError>().is_some_and(|a| matches!(a.status, 400 | 403 | 404)),
-                        }
-                    }
-                }
+                send_place(&client, &p).await
             }
         };
         if sent {
@@ -1338,7 +1463,56 @@ mod tests {
     }
 
     fn at(account: &str, item: &str, at: i64) -> PendingProgress {
-        PendingProgress { account_key: account.into(), item_id: item.into(), position_ticks: at, runtime_ticks: None, at }
+        PendingProgress { account_key: account.into(), item_id: item.into(), position_ticks: at, runtime_ticks: None, at, heard: false }
+    }
+
+    #[test]
+    fn a_proxys_page_drops_nothing() {
+        let e = |status, page| crate::api::ApiError { status, message: String::new(), page };
+        for status in [400, 401, 403, 404] {
+            assert!(!says_no(&e(status, true)));
+        }
+        for status in [400, 403, 404] {
+            assert!(says_no(&e(status, false)));
+        }
+        // Its sign-in is refused, or it's busy: sent later.
+        assert!(!says_no(&e(401, false)) && !says_no(&e(503, false)));
+    }
+
+    /// The item can't be read, though the place would be taken: nothing is sent, and it waits.
+    #[tokio::test]
+    async fn without_the_servers_own_place_nothing_goes_over_it() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let (item, asked) = (std::sync::Arc::new(Mutex::new(("503 Busy", ""))), std::sync::Arc::new(Mutex::new(vec![])));
+        let (said, log) = (item.clone(), asked.clone());
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let mut b = [0u8; 4096];
+                let n = c.read(&mut b).unwrap_or(0);
+                let method = String::from_utf8_lossy(&b[..n]).split(' ').next().unwrap_or("").to_string();
+                let (head, body) = if method == "GET" { *said.lock().unwrap() } else { ("204 No Content", "") };
+                log.lock().unwrap().push(method);
+                let _ = write!(c, "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        crate::api::approve_cleartext(&base);
+        let client = crate::api::Client::new(&base, Some("token".into()), Some("user".into()), "device");
+        let place = PendingProgress { position_ticks: 500, runtime_ticks: Some(1000), ..at("a", "film", 1_700_000_000_000) };
+        assert!(!send_place(&client, &place).await);
+        assert_eq!(*asked.lock().unwrap(), ["GET"]);
+        // Watched later on another device: that place stays, and this one is done with.
+        *item.lock().unwrap() = ("200 OK", r#"{"Id":"film","UserData":{"LastPlayedDate":"2025-01-01T00:00:00Z"}}"#);
+        assert!(send_place(&client, &place).await);
+        assert_eq!(*asked.lock().unwrap(), ["GET", "GET"]);
+        // Watched before: this one goes there.
+        *item.lock().unwrap() = ("200 OK", r#"{"Id":"film","UserData":{"LastPlayedDate":"2020-01-01T00:00:00Z"}}"#);
+        assert!(send_place(&client, &place).await);
+        assert_eq!(*asked.lock().unwrap(), ["GET", "GET", "GET", "POST"]);
+        // The item is gone.
+        *item.lock().unwrap() = ("404 Not Found", "");
+        assert!(send_place(&client, &place).await);
     }
 
     fn places(p: &[PendingProgress]) -> Vec<i64> {
@@ -1352,17 +1526,17 @@ mod tests {
         // Given up before "stopped" arrives.
         let (mut wait, mut there) = (vec![], Arrived::new());
         assert!(put_place(&mut wait, &there, early.clone()));
-        assert!(place_arrived(&mut wait, &mut there, &late));
+        assert!(place_arrived(&mut wait, &mut there, &late, false));
         assert!(wait.is_empty());
         // Given up only after it.
         let (mut wait, mut there) = (vec![], Arrived::new());
-        assert!(!place_arrived(&mut wait, &mut there, &late));
+        assert!(!place_arrived(&mut wait, &mut there, &late, false));
         assert!(!put_place(&mut wait, &there, early.clone()));
         assert!(wait.is_empty());
         // And what is watched after that waits again.
         assert!(put_place(&mut wait, &there, at("a", "film", 50)));
         // An older one that arrives late takes nothing newer away, and doesn't count over it.
-        assert!(!place_arrived(&mut wait, &mut there, &early));
+        assert!(!place_arrived(&mut wait, &mut there, &early, false));
         assert_eq!((places(&wait), there.len(), there.values().next()), (vec![50], 1, Some(&40)));
     }
 
@@ -1378,13 +1552,80 @@ mod tests {
     }
 
     #[test]
+    fn a_song_heard_to_its_end_holds_when_it_is_played_again() {
+        let heard = |t| PendingProgress { heard: true, ..at("a", "song", t) };
+        let (mut wait, mut there) = (vec![], Arrived::new());
+        assert!(put_place(&mut wait, &there, at("a", "song", 5)));
+        assert!(put_place(&mut wait, &there, heard(10)));
+        // Played again, without a connection and with one.
+        assert!(!put_place(&mut wait, &there, at("a", "song", 40)));
+        assert!(!place_arrived(&mut wait, &mut there, &at("a", "song", 50), false));
+        assert_eq!((places(&wait), wait[0].heard), (vec![10], true));
+        // Heard again: the later one waits. On the server: neither does.
+        assert!(put_place(&mut wait, &there, heard(60)));
+        assert_eq!(places(&wait), [60]);
+        assert!(place_arrived(&mut wait, &mut there, &heard(60), false));
+        assert!(wait.is_empty() && !put_place(&mut wait, &there, heard(10)));
+        // One that waited behind a place that arrived in between still counts.
+        let (mut wait, mut there) = (vec![], Arrived::new());
+        place_arrived(&mut wait, &mut there, &at("a", "song", 50), false);
+        assert!(put_place(&mut wait, &there, heard(10)));
+        // Marked by hand goes over it, and what is heard after that counts again.
+        assert!(place_arrived(&mut wait, &mut there, &at("a", "song", 70), true));
+        assert!(wait.is_empty() && !put_place(&mut wait, &there, heard(65)) && put_place(&mut wait, &there, heard(80)));
+    }
+
+    #[test]
+    fn heard_is_kept_in_the_file_and_old_files_go_on() {
+        let old: PendingProgress = serde_json::from_str(r#"{"accountKey":"a","itemId":"i","positionTicks":1,"at":2}"#).unwrap();
+        assert!(!old.heard && !serde_json::to_string(&old).unwrap().contains("heard"));
+        let new = PendingProgress { heard: true, ..old };
+        assert_eq!(serde_json::from_str::<PendingProgress>(&serde_json::to_string(&new).unwrap()).unwrap(), new);
+    }
+
+    #[test]
     fn a_place_that_arrives_is_about_that_item_and_account_only() {
         let (mut wait, mut there) = (vec![], Arrived::new());
         for p in [at("a", "film", 10), at("a", "other", 20), at("b", "film", 30)] {
             put_place(&mut wait, &there, p);
         }
-        assert!(place_arrived(&mut wait, &mut there, &at("a", "film", 10)));
+        assert!(place_arrived(&mut wait, &mut there, &at("a", "film", 10), false));
         assert_eq!(places(&wait), [20, 30]);
+    }
+
+    #[test]
+    fn paused_here_and_watched_elsewhere_meanwhile_the_other_place_stays() {
+        const HOUR: i64 = 3_600_000;
+        let mut m = Moved::default();
+        assert_eq!(m.see("film", true, 590_000, 20 * HOUR - 10_000), 20 * HOUR - 10_000);
+        // Paused at 20:00, stopped at 22:00.
+        assert_eq!(m.see("film", false, 600_000, 20 * HOUR), 20 * HOUR);
+        let at = m.see("film", false, 600_000, 22 * HOUR);
+        assert_eq!(at, 20 * HOUR);
+        assert!(newer_there(21 * HOUR, at));
+        // A jump while paused is a new place, going on as well, and so is another film.
+        assert_eq!(m.see("film", false, 900_000, 23 * HOUR), 23 * HOUR);
+        assert_eq!(m.see("film", true, 900_000, 24 * HOUR), 24 * HOUR);
+        assert_eq!(m.see("other", false, 900_000, 25 * HOUR), 25 * HOUR);
+    }
+
+    #[test]
+    fn the_place_while_playing_is_written_once_a_minute() {
+        let mut last = None;
+        let due: Vec<bool> = [("a", 0), ("a", 10_000), ("a", 60_000), ("a", 70_000), ("b", 80_000), ("b", 139_999), ("b", 140_000)].map(|(i, t)| minute_over(&mut last, i, t)).to_vec();
+        assert_eq!(due, [false, false, true, false, false, false, true]);
+    }
+
+    #[test]
+    fn marked_by_hand_is_newer_than_an_older_place() {
+        let mut i = Item { id: "ab-cd".into(), series_id: Some("s1".into()), season_id: Some("t1".into()), ..Default::default() };
+        assert!(is_part_of(&i, "abcd") && is_part_of(&i, "s1") && is_part_of(&i, "t1") && !is_part_of(&i, "s2"));
+        mark(&mut i, true, 50_000);
+        assert!(i.played() && i.position_ticks() == 0);
+        assert!(!set_place(&mut i, &at("a", "abcd", 40_000)));
+        mark(&mut i, false, 60_000);
+        assert!(!i.played());
+        assert!(!newer_there(60_000, 50_000) && newer_there(200_000, 50_000) && !newer_there(0, 50_000));
     }
 
     #[test]
@@ -1420,7 +1661,7 @@ mod tests {
 
     #[test]
     fn progress_rules() {
-        let p = |pos| PendingProgress { account_key: "a".into(), item_id: "i".into(), position_ticks: pos, runtime_ticks: Some(1000), at: 0 };
+        let p = |pos| PendingProgress { account_key: "a".into(), item_id: "i".into(), position_ticks: pos, runtime_ticks: Some(1000), at: 0, heard: false };
         assert_eq!(plan::progress_update(&p(10)), None);
         assert_eq!(plan::progress_update(&p(500)), Some((500, false)));
         assert_eq!(plan::progress_update(&p(950)), Some((0, true)));

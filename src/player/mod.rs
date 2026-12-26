@@ -106,6 +106,7 @@ pub struct Player {
     last_report: Cell<i64>,
     /// Whether it should be playing, as the engine last said: the server hears of it when that changes.
     was_playing: Cell<Option<bool>>,
+    moved: RefCell<downloads::Moved>,
     // SyncPlay
     pub sync_active: Cell<bool>,
     sync_item: RefCell<Option<String>>,
@@ -244,6 +245,7 @@ fn open(win: &Window, args: Args) {
         up_next_dismissed: Cell::new(false),
         last_report: Cell::new(0),
         was_playing: Cell::new(None),
+        moved: RefCell::default(),
         sync_active: Cell::new(args.sync),
         sync_item: RefCell::new(None),
         sync_ready_owed: Cell::new(false),
@@ -1537,6 +1539,13 @@ impl Player {
 
     // ---------------------------------------------------------------- reports
 
+    /// When the film last went on: see [downloads::Moved].
+    fn moved_at(&self) -> i64 {
+        let Some(id) = self.item.borrow().as_ref().map(|i| i.id.clone()) else { return wall_ms() };
+        let st = self.engine().state();
+        self.moved.borrow_mut().see(&id, st.play_when_ready && !st.ended, st.position_ms, wall_ms())
+    }
+
     fn current_report(&self) -> Option<ProgressReport> {
         let pb = self.playback.borrow().clone()?;
         let it = self.item.borrow().clone()?;
@@ -1565,9 +1574,12 @@ impl Player {
         let runtime = self.item.borrow().as_ref().and_then(|i| i.run_time_ticks).unwrap_or(0);
         let played = runtime > 0 && r.position_ticks as f64 >= runtime as f64 * 0.9;
         // ("Started" isn't a place yet.)
-        let place = if kind == Report::Start { None } else { downloads::place(&r.item_id, r.position_ticks, played) };
+        let place = if kind == Report::Start { None } else { downloads::place(&r.item_id, r.position_ticks, played, self.moved_at()) };
         if let Some(p) = place.as_ref().filter(|_| offline && kind == Report::Stopped) {
             downloads::stopped_at(p);
+        }
+        if let Some(p) = place.as_ref().filter(|_| offline && kind == Report::Progress && !r.is_paused) {
+            downloads::plays_at(p);
         }
         let client = self.client();
         let Some(c) = client.filter(|_| !offline || net::is_online()) else {
