@@ -84,6 +84,42 @@ pub fn background_busy() -> bool {
     data::prefs::load().background && (music::is_running() || data::downloads::busy())
 }
 
+/// Ends the app. What plays stops first and the server still hears how far it was: the window goes at once, the app
+/// when the last report is through (or takes too long). True: it ended right away.
+pub fn quit(app: &adw::Application) -> bool {
+    if let Some(p) = player::active() {
+        p.close();
+    }
+    if music::is_running() {
+        music::stop();
+    }
+    if data::reports::idle() {
+        app.quit();
+        return true;
+    }
+    let app = app.clone();
+    rt::spawn_local(async move {
+        if let Some(w) = ui::window::Window::current() {
+            // Out of full screen first (a film was open): hidden before the phone answered to that, it came back
+            // shifted when the app was opened again.
+            for _ in 0..20 {
+                if !w.widget().is_fullscreen() {
+                    break;
+                }
+                gtk::glib::timeout_future(std::time::Duration::from_millis(20)).await;
+            }
+            w.widget().set_visible(false);
+        }
+        ui::lock::on_background();
+        data::reports::finished().await;
+        // (Opened again meanwhile: it stays.)
+        if !ui::window::Window::current().is_some_and(|w| w.widget().is_visible()) {
+            app.quit();
+        }
+    });
+    false
+}
+
 /// How long a keyring (Secret Service) call may take before giving up, instead of hanging the
 /// window when the keyring is locked and its prompt never shows.
 pub const KEYRING_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
@@ -150,7 +186,9 @@ fn main() -> gtk::glib::ExitCode {
         data::socket::start();
         let quit = gio::SimpleAction::new("quit", None);
         let a = app.clone();
-        quit.connect_activate(move |_, _| a.quit());
+        quit.connect_activate(move |_, _| {
+            crate::quit(&a);
+        });
         app.add_action(&quit);
         // A tapped notification or media control: "now-playing", "downloads", …
         let open = gio::SimpleAction::new("open", Some(gtk::glib::VariantTy::STRING));
@@ -216,8 +254,7 @@ fn activate(app: &adw::Application, show: bool) {
     let a = app.clone();
     gtk::glib::timeout_add_seconds_local(20, move || {
         let visible = ui::window::Window::current().is_some_and(|w| w.widget().is_visible());
-        if !visible && !background_busy() {
-            a.quit();
+        if !visible && !background_busy() && quit(&a) {
             return gtk::glib::ControlFlow::Break;
         }
         gtk::glib::ControlFlow::Continue

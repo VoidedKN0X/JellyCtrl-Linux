@@ -115,6 +115,7 @@ pub struct UserItemData {
     pub unplayed_item_count: Option<i32>,
     pub played_percentage: Option<f64>,
     pub likes: Option<bool>,
+    pub last_played_date: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

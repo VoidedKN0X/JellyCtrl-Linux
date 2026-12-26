@@ -11,6 +11,7 @@ pub mod lockstate;
 pub(crate) use crate::intact;
 pub mod network;
 pub mod prefs;
+pub mod reports;
 pub mod reset;
 pub mod sealed;
 pub mod remote_target;

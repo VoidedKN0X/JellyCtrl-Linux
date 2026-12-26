@@ -6,7 +6,9 @@ This file follows the release list in the app's AppStream metadata (`data/com.vk
 
 ## v1.0.21 (2026-12-26)
 
-Subtitles from a file of their own (.srt) ran late after starting a film further in: each line came as many seconds late as the film had been started in. Seen on a phone with 1.0.20; they are on time now. Subtitle files in the .ass format were not tried.
+Subtitles from a file of their own (.srt) ran late after starting a film further in: each line came as many seconds late as the film had been started in. Seen on a phone with 1.0.20; in films without subtitles of their own they are on time now. Subtitle files in the .ass format were not tried.
+
+**Known (corrected after the release):** in a film that has subtitles of its own, a chosen subtitle file can show the wrong lines, or show them late, and starting further in with such a file can make the film hang. This will be fixed in the next version.
 
 Choosing another audio track while a film was paused and then jumping made the film hang for about 12 seconds, until it was started again. Seen on a phone with 1.0.20; now the track changes as soon as the film plays on, and jumping works in between.
 

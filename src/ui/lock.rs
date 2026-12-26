@@ -62,6 +62,7 @@ pub fn lock_now() {
 fn unlocked(win: &Window) {
     away::here();
     accounts::on_unlocked();
+    crate::data::downloads::wake();
     cover::hide(win.widget());
     if lock::take_unsaved() {
         win.toast(t("Unlocked, but this couldn't be saved. Is this phone's storage full?"));

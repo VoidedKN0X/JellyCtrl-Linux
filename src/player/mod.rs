@@ -24,6 +24,7 @@ use crate::api::Client;
 use crate::api::library::ItemQuery;
 use crate::api::models::{ChapterInfo, Item, MediaSegment, MediaStream, TrickplayInfo, ms_to_ticks, ticks_to_ms};
 use crate::api::playback::ProgressReport;
+use crate::data::reports::{self, Report};
 use crate::data::{accounts, downloads, prefs, syncplay};
 use crate::i18n::{f, t};
 use crate::rt;
@@ -39,6 +40,8 @@ pub const MAX_SUBTITLE_DELAY_MS: i64 = 60_000;
 const MAX_SYNC_QUEUE: usize = 50;
 const SYNC_TOLERANCE_MS: i64 = 400;
 const SYNC_STALL_MS: i64 = 1_500;
+/// So long after "stopped" Home and the item's page ask the server again.
+const PAGES_ASK: std::time::Duration = std::time::Duration::from_millis(800);
 
 /// What to play (PlayerArgs).
 #[derive(Clone, Debug, Default)]
@@ -118,6 +121,8 @@ pub struct Player {
     progress_sig: Cell<(i64, i32)>,
     /// Where to pick up after the engine got stuck (the new engine knows no position).
     stall_pos: Cell<Option<i64>>,
+    /// And how fast it played.
+    stall_speed: Cell<Option<f64>>,
     /// The diagnostics log's last sample: (monotonic ms, CPU ms, relay bytes).
     diag_sample: Cell<(i64, i64, u64)>,
     /// What the watchdog did for this video so far (0: nothing; 1: started it again).
@@ -247,6 +252,7 @@ fn open(win: &Window, args: Args) {
         progress_at: Cell::new(now_ms()),
         progress_sig: Cell::new((0, 0)),
         stall_pos: Cell::new(None),
+        stall_speed: Cell::new(None),
         diag_sample: Cell::new((0, 0, 0)),
         recoveries: Cell::new(0),
         kicked_at: Cell::new(0),
@@ -423,6 +429,7 @@ impl Player {
             self.software_only.set(true);
             diag::log("watchdog", "decoder=software from now on");
         }
+        self.stall_speed.set(Some(st.speed));
         self.replace_engine();
         match action {
             "restart" => {
@@ -768,6 +775,7 @@ impl Player {
         self.queue_index.set(index);
         self.report_stop();
         self.stall_pos.set(None);
+        self.stall_speed.set(None);
         if self.engine().stuck_ms() > STUCK_MS {
             self.replace_engine();
         }
@@ -802,9 +810,11 @@ impl Player {
                     return Ok(());
                 }
                 me.item.replace(Some(item.clone()));
-                let resume = ticks_to_ms(item.position_ticks());
-                let runtime = item.run_time_ticks.map(ticks_to_ms).unwrap_or(0);
-                let start = start_ms.unwrap_or(if resume > 0 && (runtime == 0 || (resume as f64) < runtime as f64 * 0.95) { resume } else { 0 });
+                // (A place that was kept here and hasn't reached the server yet counts, if it's the newest.)
+                let start = start_ms.unwrap_or_else(|| {
+                    let account = accounts::active().map(|s| s.account.key()).unwrap_or_default();
+                    resume_ms(&downloads::with_kept_place(&item, &account))
+                });
                 let resolved = match (local, media_source_id.is_none()) {
                     (Some(path), true) => resolver::offline(&item, &path, downloads::local_subtitles(&id)),
                     _ => {
@@ -826,10 +836,14 @@ impl Player {
             if let Err(e) = r {
                 if me.load_gen.get() == generation {
                     if let Some(path) = downloads::local_file(&id) {
-                        let item = me.item.borrow().clone().unwrap_or(Item { id: id.clone(), ..Default::default() });
+                        // (What the player has may be the one before it.)
+                        let had = me.item.borrow().clone().filter(|i| Item::same_id(&i.id, &id));
+                        let here = downloads::find(&id).map(|e| downloads::with_kept_place(&e.item(), &e.account_key));
+                        let start = start_ms.unwrap_or_else(|| here.as_ref().map_or(0, resume_ms));
+                        let item = had.or(here).unwrap_or(Item { id: id.clone(), ..Default::default() });
                         me.item.replace(Some(item.clone()));
                         let resolved = resolver::offline(&item, &path, downloads::local_subtitles(&id));
-                        me.start_engine(resolved, start_ms.unwrap_or(0));
+                        me.start_engine(resolved, start);
                         return;
                     }
                     me.error.replace(Some(humanize(&e)));
@@ -875,6 +889,7 @@ impl Player {
             audio_ordinal: resolved.audio_ordinal,
             subtitle: resolved.subtitle,
             paused,
+            speed: self.stall_speed.take().filter(|_| !paused).unwrap_or(1.0),
         });
         self.apply_subtitle_style();
         self.engine().set_subtitle_delay(self.subtitle_delay_ms.get());
@@ -1525,35 +1540,33 @@ impl Player {
         let pb = self.playback.borrow().clone();
         let offline = pb.as_ref().is_some_and(|p| p.offline);
         let runtime = self.item.borrow().as_ref().and_then(|i| i.run_time_ticks).unwrap_or(0);
-        let keep = move |r: &ProgressReport| {
-            if offline {
-                let played = runtime > 0 && r.position_ticks as f64 >= runtime as f64 * 0.9;
-                downloads::save_offline_progress(&r.item_id, r.position_ticks, played);
-            }
-        };
+        let played = runtime > 0 && r.position_ticks as f64 >= runtime as f64 * 0.9;
+        // ("Started" isn't a place yet.)
+        let place = if kind == Report::Start { None } else { downloads::place(&r.item_id, r.position_ticks, played) };
+        if let Some(p) = place.as_ref().filter(|_| offline && kind == Report::Stopped) {
+            downloads::stopped_at(p);
+        }
         let client = self.client();
         let Some(c) = client.filter(|_| !offline || net::is_online()) else {
-            keep(&r);
+            if let Some(p) = place.filter(|_| offline) {
+                downloads::keep(p);
+            }
             return;
         };
+        if let Some(p) = place.clone().filter(|_| offline && kind == Report::Stopped) {
+            downloads::keep_quietly(p);
+        }
         let transcode_session = pb.as_ref().filter(|p| p.is_transcoding()).and_then(|p| p.play_session_id.clone());
         let live = pb.as_ref().and_then(|p| p.source.live_stream_id.clone());
-        let r2 = r.clone();
-        rt::spawn_local(async move {
+        let asked = std::time::Instant::now();
+        let id = r.item_id.clone();
+        reports::send(kind, &r.item_id.clone(), async move {
+            let c2 = c.clone();
             let ok = rt::run(async move {
                 let res = match kind {
-                    Report::Start => c.report_start(&r2).await,
-                    Report::Progress => c.report_progress(&r2).await,
-                    Report::Stopped => {
-                        let res = c.report_stopped(&r2).await;
-                        if let Some(s) = transcode_session {
-                            c.stop_encoding(&s).await;
-                        }
-                        if let Some(l) = live {
-                            c.close_live_stream(&l).await;
-                        }
-                        res
-                    }
+                    Report::Start => reports::in_time(c.report_start(&r)).await,
+                    Report::Progress => reports::in_time(c.report_progress(&r)).await,
+                    Report::Stopped => c.report_stopped(&r).await,
                 };
                 if let Err(e) = &res {
                     tracing::warn!("playback report failed: {e}");
@@ -1561,8 +1574,25 @@ impl Player {
                 res.is_ok()
             })
             .await;
-            if !ok {
-                keep(&r);
+            // Not in line: the next film doesn't wait for this.
+            if kind == Report::Stopped && (transcode_session.is_some() || live.is_some()) {
+                reports::beside(rt::run(async move {
+                    if let Some(s) = transcode_session {
+                        c2.stop_encoding(&s).await;
+                    }
+                    if let Some(l) = live {
+                        c2.close_live_stream(&l).await;
+                    }
+                }));
+            }
+            match place {
+                Some(p) if ok => downloads::arrived(&p),
+                Some(p) if offline => downloads::keep(p),
+                _ => {}
+            }
+            // (It had to wait: the pages asked too early, see report_stop.)
+            if kind == Report::Stopped && asked.elapsed() > PAGES_ASK {
+                crate::ui::events::emit(&id, None, None);
             }
         });
     }
@@ -1580,7 +1610,7 @@ impl Player {
         self.report(Report::Stopped);
         // What was watched shows on Home and the item's page straight away.
         if let Some(id) = self.item.borrow().as_ref().map(|i| i.id.clone()) {
-            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || crate::ui::events::emit(&id, None, None));
+            gtk::glib::timeout_add_local_once(PAGES_ASK, move || crate::ui::events::emit(&id, None, None));
         }
     }
 
@@ -1610,13 +1640,6 @@ impl Player {
         crate::data::socket::poke();
         crate::data::accounts::media_stopped();
     }
-}
-
-#[derive(Clone, Copy)]
-enum Report {
-    Start,
-    Progress,
-    Stopped,
 }
 
 fn seg_key(s: &MediaSegment) -> String {
@@ -1661,6 +1684,12 @@ fn stall_reason(stuck_ms: i64, buffering: bool) -> &'static str {
 /// "The server converts it" is still open: not tried yet, not a download, not converted already.
 fn can_fall_back(tried_fallback: bool, offline: bool, transcoding: bool) -> bool {
     !(tried_fallback || offline || transcoding)
+}
+
+/// Where to go on with it: at the place it has, or from the start when that is (nearly) the end.
+fn resume_ms(item: &Item) -> i64 {
+    let (at, runtime) = (item.position_ticks(), item.run_time_ticks.unwrap_or(0));
+    if at > 0 && (runtime == 0 || (at as f64) < runtime as f64 * 0.95) { ticks_to_ms(at) } else { 0 }
 }
 
 /// What a stall leads to: the first one starts again where it was; the next lets the server convert

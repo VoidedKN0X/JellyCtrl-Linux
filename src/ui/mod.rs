@@ -69,7 +69,9 @@ pub fn open_target(win: &Window, target: &str) {
         "download" if !arg.is_empty() => downloads::test_download(win, arg),
         // offline-position/<id>/<ticks>: as if the download was watched offline that far.
         "offline-position" if !arg.is_empty() => {
-            crate::data::downloads::save_offline_progress(arg, parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(0), false);
+            if let Some(p) = crate::data::downloads::place(arg, parts.get(2).and_then(|x| x.parse().ok()).unwrap_or(0), false) {
+                crate::data::downloads::keep(p);
+            }
             downloads::open(win)
         }
         "favorites" => favorites::open(win),

@@ -26,7 +26,8 @@ use crate::api::Client;
 use crate::api::library::ItemQuery;
 use crate::api::models::{Item, ms_to_ticks, ticks_to_ms};
 use crate::api::playback::ProgressReport;
-use crate::data::{accounts, prefs};
+use crate::data::reports::{self, Report};
+use crate::data::{accounts, downloads, prefs};
 use crate::i18n::{f, t};
 use crate::rt;
 use crate::ui::window::Window;
@@ -376,7 +377,7 @@ fn track_started() {
         report_stop();
         if let Some(id) = current {
             with(|m| m.reported = Some(id.clone()));
-            report("start", &id);
+            report(Report::Start, &id);
         }
     }
     update_next();
@@ -402,7 +403,7 @@ fn duration_ms() -> i64 {
 
 /// Sends a start / progress / stopped report for `item_id` to the server. A downloaded song played
 /// offline keeps its position on the phone until the server can be reached.
-fn report(kind: &'static str, item_id: &str) {
+fn report(kind: Report, item_id: &str) {
     let Some((client, paused, runtime)) = with(|m| (m.client.clone(), !m.playing || m.ended, m.queue.iter().find(|e| e.item.id == item_id).and_then(|e| e.item.run_time_ticks))) else { return };
     let r = ProgressReport {
         item_id: item_id.to_string(),
@@ -415,23 +416,30 @@ fn report(kind: &'static str, item_id: &str) {
     };
     with(|m| m.last_report = now_ms());
     let id = item_id.to_string();
-    rt::spawn_local(async move {
-        let r2 = r.clone();
+    let played = runtime.is_some_and(|rt| rt > 0 && r.position_ticks * 10 >= rt * 9);
+    // ("Started" isn't a place yet.)
+    let place = if kind == Report::Start { None } else { downloads::place(&id, r.position_ticks, played) };
+    if let Some(p) = place.clone().filter(|_| kind == Report::Stopped && downloads::local_file(&id).is_some()) {
+        downloads::stopped_at(&p);
+        downloads::keep_quietly(p);
+    }
+    reports::send(kind, item_id, async move {
         let res = rt::run(async move {
             match kind {
-                "start" => client.report_start(&r2).await,
-                "progress" => client.report_progress(&r2).await,
-                _ => client.report_stopped(&r2).await,
+                Report::Start => reports::in_time(client.report_start(&r)).await,
+                Report::Progress => reports::in_time(client.report_progress(&r)).await,
+                Report::Stopped => client.report_stopped(&r).await,
             }
         })
         .await;
         match &res {
-            Ok(()) => tracing::debug!("music: {kind} report sent"),
-            Err(e) => tracing::info!("music: {kind} report failed: {}", crate::ui::util::humanize(e)),
+            Ok(()) => tracing::debug!("music: {kind:?} report sent"),
+            Err(e) => tracing::info!("music: {kind:?} report failed: {}", crate::ui::util::humanize(e)),
         }
-        if res.is_err() && crate::data::downloads::local_file(&id).is_some() {
-            let played = runtime.is_some_and(|rt| rt > 0 && r.position_ticks * 10 >= rt * 9);
-            crate::data::downloads::save_offline_progress(&id, r.position_ticks, played);
+        match place {
+            Some(p) if res.is_ok() => downloads::arrived(&p),
+            Some(p) if downloads::local_file(&id).is_some() => downloads::keep(p),
+            _ => {}
         }
     });
 }
@@ -441,7 +449,7 @@ fn progress(force: bool) {
     if let Some(id) = id {
         let due = with(|m| now_ms() - m.last_report >= 10_000).unwrap_or(false);
         if force || due {
-            report("progress", &id);
+            report(Report::Progress, &id);
         }
     }
 }
@@ -449,7 +457,7 @@ fn progress(force: bool) {
 fn report_stop() {
     let id = with(|m| m.reported.clone()).flatten();
     if let Some(id) = id {
-        report("stopped", &id);
+        report(Report::Stopped, &id);
         with(|m| m.reported = None);
     }
 }

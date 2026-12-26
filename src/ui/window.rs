@@ -83,10 +83,10 @@ impl Window {
                 crate::ui::lock::on_background();
                 gtk::glib::Propagation::Stop
             } else {
-                if let Some(a) = w.application() {
-                    a.quit();
+                match w.application().and_downcast::<adw::Application>() {
+                    Some(a) if !crate::quit(&a) => gtk::glib::Propagation::Stop,
+                    _ => gtk::glib::Propagation::Proceed,
                 }
-                gtk::glib::Propagation::Proceed
             }
         });
         win.connect_is_active_notify(|w| {
