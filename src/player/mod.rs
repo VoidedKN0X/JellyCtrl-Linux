@@ -283,9 +283,9 @@ fn open(win: &Window, args: Args) {
                 }
             });
         }
-        // JELLYCTRL_TEST_HANG=20: after 20 s the engine's thread hangs (as in a decoder that
+        // JELLYCTRL_TEST_HANG="20,60": after 20 s and after 60 s the engine's thread hangs (as in a decoder that
         // never comes back), for the watchdog to deal with.
-        if let Some(secs) = crate::hook!("JELLYCTRL_TEST_HANG").ok().and_then(|v| v.parse::<u64>().ok()) {
+        for secs in crate::hook!("JELLYCTRL_TEST_HANG").unwrap_or_default().split(',').filter_map(|s| s.parse::<u64>().ok()) {
             let w = Rc::downgrade(&p);
             gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(secs), move || {
                 if let Some(p) = w.upgrade().filter(|p| !p.closed.get()) {
