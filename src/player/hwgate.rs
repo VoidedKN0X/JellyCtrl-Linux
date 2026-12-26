@@ -10,7 +10,9 @@
 //! the demuxer before anything is decoded.
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::ThreadId;
+use std::time::Duration;
 
 use gst::prelude::*;
 
@@ -37,6 +39,72 @@ pub struct Gate {
     decoding: AtomicBool,
     /// The picture is small (up to 854x480): decoding it in software costs little.
     small: AtomicBool,
+}
+
+/// A jump of the subtitle file's reader, and its file that waits for it. Only the file's own reading thread ever
+/// waits, never the one that jumps: that one has to come back for the wait to end.
+/// A stop has no sign of its own here: the wait ends when the jump that runs comes back, or after [Jump::LONGEST].
+#[derive(Default)]
+struct Jump {
+    /// The threads that jump just now, and whether the file is on its way back: what it reads until then is old, and
+    /// the jump needs its thread. Nobody waits then.
+    now: Mutex<(Vec<ThreadId>, bool)>,
+    done: Condvar,
+    /// The wait took too long. The lines could be at the wrong time: none until the next jump.
+    lost: AtomicBool,
+}
+
+impl Jump {
+    /// Not much: the reader notes the place right after the file went back.
+    const LONGEST: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 2 });
+
+    /// False: this thread is at it already.
+    fn begin(&self) -> bool {
+        let me = std::thread::current().id();
+        let Ok(mut n) = self.now.lock() else { return false };
+        if n.0.contains(&me) {
+            return false;
+        }
+        n.0.push(me);
+        true
+    }
+
+    fn done(&self) {
+        if let Ok(mut n) = self.now.lock() {
+            let me = std::thread::current().id();
+            n.0.retain(|t| *t != me);
+        }
+        self.done.notify_all();
+    }
+
+    /// The file goes back (once more): whoever still waits, or is just about to, is about something old.
+    fn release(&self) {
+        if let Ok(mut n) = self.now.lock() {
+            n.1 = true;
+        }
+        self.done.notify_all();
+    }
+
+    /// It's back at the beginning. Only now the old lines are gone, so a jump that fails doesn't bring them back.
+    fn back(&self) {
+        if let Ok(mut n) = self.now.lock() {
+            n.1 = false;
+        }
+        self.lost.store(false, SeqCst);
+    }
+
+    fn wait(&self) {
+        let Ok(n) = self.now.lock() else { return };
+        if n.0.contains(&std::thread::current().id()) {
+            return;
+        }
+        if let Ok((n, _)) = self.done.wait_timeout_while(n, Self::LONGEST, |n| !n.0.is_empty() && !n.1)
+            && !n.0.is_empty()
+            && !n.1
+        {
+            self.lost.store(true, SeqCst);
+        }
+    }
 }
 
 impl Gate {
@@ -144,6 +212,35 @@ impl Gate {
                     }
                     gst::PadProbeReturn::Ok
                 });
+            }
+            // It sends its file back to the beginning first, and notes the new place only after that. A quick file was
+            // read with the old place by then: every line late by the whole jump, until the next one. So the file waits
+            // until the jump is done ([Jump]).
+            if let (Some(pad), Some(from)) = (el.static_pad("src"), el.static_pad("sink")) {
+                let jump = Arc::new(Jump::default());
+                let (asked, read) = (jump.clone(), jump.clone());
+                pad.add_probe(gst::PadProbeType::EVENT_UPSTREAM, move |pad, info| match &info.data {
+                    // (Sent on from here, it comes by once more: that one goes to the reader.)
+                    Some(gst::PadProbeData::Event(ev)) if ev.type_() == gst::EventType::Seek && asked.begin() => {
+                        let ok = pad.send_event(ev.clone());
+                        asked.done();
+                        // (Dropped counts as done.)
+                        if ok { gst::PadProbeReturn::Drop } else { gst::PadProbeReturn::Ok }
+                    }
+                    _ => gst::PadProbeReturn::Ok,
+                });
+                from.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM | gst::PadProbeType::EVENT_FLUSH, move |_, info| {
+                    if let Some(gst::PadProbeData::Event(ev)) = &info.data {
+                        match ev.type_() {
+                            gst::EventType::FlushStart => read.release(),
+                            gst::EventType::FlushStop => read.back(),
+                            gst::EventType::Segment => read.wait(),
+                            _ => {}
+                        }
+                    }
+                    gst::PadProbeReturn::Ok
+                });
+                pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| if jump.lost.load(SeqCst) { gst::PadProbeReturn::Drop } else { gst::PadProbeReturn::Ok });
             }
             // What it reads before it's sent to the start position is from the beginning: paused there, the first line
             // stood in the picture until it played.
@@ -271,6 +368,155 @@ mod tests {
         let segment = segment.unwrap();
         assert_eq!((segment.rate(), segment.start()), (1.5, gst::GenericFormattedValue::from(gst::ClockTime::from_seconds(25))));
         assert_eq!(line.as_deref(), Some(&b"there"[..]));
+    }
+
+    /// A file with its reader behind the gate, where the reader hears `slow` ms late that its file went back.
+    struct Slow {
+        p: gst::Bin,
+        gate: Arc<Gate>,
+        slow: Arc<std::sync::atomic::AtomicU64>,
+        lines: Arc<Mutex<Vec<Vec<u8>>>>,
+        file: std::path::PathBuf,
+    }
+
+    impl Slow {
+        fn new(name: &str) -> Option<Slow> {
+            gst::init().unwrap();
+            let file = std::env::temp_dir().join(format!("gate-{name}-{}.srt", std::process::id()));
+            std::fs::write(&file, LINES).unwrap();
+            let Ok(p) = gst::parse::launch(&format!("filesrc name=f location={} ! subparse name=s ! fakesink name=k sync=false", file.display())) else {
+                eprintln!("no subparse here: not tested");
+                return None;
+            };
+            let p = p.downcast::<gst::Bin>().unwrap();
+            let (slow, within) = (Arc::new(std::sync::atomic::AtomicU64::new(300)), AtomicBool::new(false));
+            let ms = slow.clone();
+            p.by_name("f").unwrap().static_pad("src").unwrap().add_probe(gst::PadProbeType::EVENT_UPSTREAM, move |pad, info| match &info.data {
+                Some(gst::PadProbeData::Event(ev)) if matches!(ev.view(), gst::EventView::Seek(s) if s.get().3.format() == gst::Format::Bytes) && !within.swap(true, SeqCst) => {
+                    pad.send_event(ev.clone());
+                    within.store(false, SeqCst);
+                    std::thread::sleep(Duration::from_millis(ms.load(SeqCst)));
+                    gst::PadProbeReturn::Drop
+                }
+                _ => gst::PadProbeReturn::Ok,
+            });
+            let gate = Arc::new(Gate::default());
+            gate.stopped();
+            gate.with_file(true);
+            gate.added(&p.by_name("s").unwrap(), "subparse", "Codec/Parser/Subtitle");
+            let lines = Arc::new(Mutex::new(vec![]));
+            let seen = lines.clone();
+            p.by_name("k").unwrap().static_pad("sink").unwrap().add_probe(gst::PadProbeType::BUFFER | gst::PadProbeType::EVENT_FLUSH, move |_, info| {
+                match &info.data {
+                    Some(gst::PadProbeData::Buffer(b)) => seen.lock().unwrap().push(b.map_readable().unwrap().to_vec()),
+                    _ => seen.lock().unwrap().clear(),
+                }
+                gst::PadProbeReturn::Ok
+            });
+            let s = Slow { p, gate, slow, lines, file };
+            s.p.set_state(gst::State::Paused).unwrap();
+            s.settle();
+            Some(s)
+        }
+        fn settle(&self) {
+            let _ = self.p.state(gst::ClockTime::from_seconds(5));
+        }
+        /// Jumps, and what the first line is and where the lines are counted from then.
+        fn jump(&self, ms: i64) {
+            assert!(self.gate.seek_subtitles(1.0, ms));
+            self.settle();
+            let from = self.p.by_name("k").unwrap().static_pad("sink").unwrap().sticky_event::<gst::event::Segment>(0).map(|e| e.segment().start());
+            assert_eq!(from, Some(gst::GenericFormattedValue::from(gst::ClockTime::from_mseconds(ms as u64))));
+            assert_eq!(self.lines.lock().unwrap().first().map(Vec::as_slice), Some(if ms < 2000 { &b"first"[..] } else { &b"there"[..] }));
+        }
+    }
+
+    impl Drop for Slow {
+        fn drop(&mut self) {
+            let _ = self.p.set_state(gst::State::Null);
+            let _ = std::fs::remove_file(&self.file);
+        }
+    }
+
+    /// The reader sends its file back to the beginning first and notes the new place after that. A file that is
+    /// quicker than that was read with the old place: every line late by the whole jump.
+    #[test]
+    fn a_quick_file_doesnt_overtake_the_jump() {
+        let Some(s) = Slow::new("quick") else { return };
+        for to in [25_000, 1_000, 25_000] {
+            s.jump(to);
+        }
+    }
+
+    /// Two jumps close together, a stop in the middle of one, and one after the end of the file: none of them waits
+    /// for longer than the jump itself takes.
+    #[test]
+    fn whoever_waits_for_a_jump_goes_on_at_once() {
+        let Some(s) = Slow::new("on") else { return };
+        let t = std::time::Instant::now();
+        std::thread::scope(|x| {
+            x.spawn(|| s.gate.seek_subtitles(1.0, 1_000));
+            std::thread::sleep(Duration::from_millis(100));
+            s.gate.seek_subtitles(1.0, 25_000);
+        });
+        s.settle();
+        assert!(t.elapsed() < Duration::from_millis(900), "two jumps: {:?}", t.elapsed());
+        s.jump(1_000);
+        // To the end of the file, and back.
+        s.p.set_state(gst::State::Playing).unwrap();
+        s.p.bus().unwrap().timed_pop_filtered(gst::ClockTime::from_seconds(5), &[gst::MessageType::Eos]).unwrap();
+        s.p.set_state(gst::State::Paused).unwrap();
+        let t = std::time::Instant::now();
+        s.jump(25_000);
+        assert!(t.elapsed() < Duration::from_millis(900), "after the end: {:?}", t.elapsed());
+        let t = std::time::Instant::now();
+        std::thread::scope(|x| {
+            x.spawn(|| s.gate.seek_subtitles(1.0, 1_000));
+            std::thread::sleep(Duration::from_millis(100));
+            s.p.set_state(gst::State::Null).unwrap();
+        });
+        assert!(t.elapsed() < Duration::from_millis(900), "a stop: {:?}", t.elapsed());
+    }
+
+    /// What was read before the file went back comes to the wait only after that: it goes on at once, or the jump, that
+    /// needs its thread, would wait for it in turn. And only a file that did go back has its lines again.
+    #[test]
+    fn what_is_old_already_doesnt_wait() {
+        let j = Jump::default();
+        let took = |j: &Jump| {
+            let t = std::time::Instant::now();
+            std::thread::scope(|x| x.spawn(|| j.wait()).join()).unwrap();
+            t.elapsed()
+        };
+        assert!(j.begin());
+        j.release();
+        assert!(took(&j) < Duration::from_millis(500));
+        assert!(!j.lost.load(SeqCst));
+        j.back();
+        assert!(took(&j) >= Jump::LONGEST);
+        assert!(j.lost.load(SeqCst));
+        // The next one fails: nothing went back, still no lines.
+        j.done();
+        assert!(j.begin());
+        j.done();
+        assert!(j.lost.load(SeqCst));
+        j.release();
+        j.back();
+        assert!(!j.lost.load(SeqCst));
+        assert!(took(&j) < Duration::from_millis(500));
+    }
+
+    /// The wait ends by itself. No line is better than one at the wrong time, until the next jump.
+    #[test]
+    fn a_jump_that_takes_too_long_shows_no_lines() {
+        let Some(s) = Slow::new("long") else { return };
+        s.slow.store(1500, SeqCst);
+        assert!(s.gate.seek_subtitles(1.0, 25_000));
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(s.lines.lock().unwrap().is_empty());
+        s.slow.store(0, SeqCst);
+        s.jump(25_000);
+        s.jump(1_000);
     }
 
     /// Subtitles that come with the stream (WebVTT in HLS) are behind its demuxer: that has to be asked.

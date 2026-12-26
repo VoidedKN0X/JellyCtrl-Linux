@@ -57,6 +57,45 @@ const NET_BUFFER_BYTES: i32 = 96 * 1024 * 1024;
 const NET_HIGH_WATERMARK: f64 = 0.10;
 const NET_LOW_WATERMARK: f64 = 0.01;
 
+/// The lines of a separate .ass/.ssa file as .srt (ass.rs), on the engine's thread: GStreamer reads no such files.
+/// None when it can't be read (in time) or has nothing to show, and at once when another load took over.
+fn ass_text(url: &str, generation: u64, mut newest: tokio::sync::watch::Receiver<u64>) -> Option<(std::fs::File, String)> {
+    debug_assert!(!glib::MainContext::default().is_owner(), "not on the window's thread");
+    let bytes = if url.starts_with("file:") {
+        use std::io::Read;
+        let mut b = vec![];
+        std::fs::File::open(glib::filename_from_uri(url).ok()?.0).ok()?.take(super::ass::MAX_BYTES as u64 + 1).read_to_end(&mut b).ok()?;
+        b
+    } else {
+        // (Through the relay, proxy.rs. Shorter than STUCK_MS: the engine isn't stuck meanwhile.)
+        let read = async {
+            let mut r = crate::api::http().get(url).send().await.ok()?.error_for_status().ok()?;
+            let mut b = vec![];
+            while let Some(c) = r.chunk().await.ok()? {
+                b.extend_from_slice(&c);
+                if b.len() > super::ass::MAX_BYTES {
+                    return None;
+                }
+            }
+            Some(b)
+        };
+        crate::rt::rt().block_on(async {
+            tokio::select! {
+                r = tokio::time::timeout(std::time::Duration::from_secs(8), read) => r.ok().flatten(),
+                _ = newest.wait_for(|g| *g != generation) => None,
+            }
+        })?
+    };
+    let t = std::time::Instant::now();
+    let text = super::ass::in_memory(&bytes);
+    super::diag::log("subtitle-text", &format!("bytes={} shown={} ms={}", bytes.len(), text.is_some(), t.elapsed().as_millis()));
+    text
+}
+
+fn is_ass(codec: Option<&str>) -> bool {
+    codec.is_some_and(|c| c.eq_ignore_ascii_case("ass") || c.eq_ignore_ascii_case("ssa"))
+}
+
 /// The engine's thread stopped what played before: the main loop starts the new address (going
 /// from NULL needs the main loop: gtk4paintablesink waits for it there), then lets the thread go on.
 struct Start {
@@ -95,6 +134,8 @@ pub struct Engine {
     audio_ordinal: Cell<Option<i32>>,
     /// The external subtitle loaded as suburi (playbin takes one at a time).
     loaded_external: Cell<Option<i32>>,
+    /// The converted subtitle file that plays now (ass.rs): it's gone when this is closed.
+    sub_text: Arc<std::sync::Mutex<Option<std::fs::File>>>,
     overlays: RefCell<Vec<glib::WeakRef<gst::Element>>>,
     style: Cell<(f64, u32)>,
     delay_ms: Cell<i64>,
@@ -103,6 +144,8 @@ pub struct Engine {
     _bus: RefCell<Option<gst::bus::BusWatchGuard>>,
     starts: async_channel::Sender<Start>,
     load_gen: Cell<u64>,
+    /// [load_gen] for the engine's thread while it reads a subtitle file; 0: closed.
+    newest: tokio::sync::watch::Sender<u64>,
     /// For the diagnostics log: the decoders and converters playbin plugged in.
     elements: Arc<std::sync::Mutex<Vec<String>>>,
     /// Frames the sink reported late (QoS) since the load.
@@ -190,6 +233,7 @@ impl Engine {
             selection: Cell::new(SubSelection::Off),
             audio_ordinal: Cell::new(None),
             loaded_external: Cell::new(None),
+            sub_text: Arc::default(),
             overlays: RefCell::new(vec![]),
             style: Cell::new((1.0, 0xFFFFFF)),
             delay_ms: Cell::new(0),
@@ -198,6 +242,7 @@ impl Engine {
             _bus: RefCell::new(None),
             starts: stx,
             load_gen: Cell::new(0),
+            newest: tokio::sync::watch::Sender::new(0),
             elements: Arc::new(std::sync::Mutex::new(vec![])),
             qos_dropped: Cell::new(0),
             buffering_since: Cell::new(0),
@@ -428,6 +473,8 @@ impl Engine {
     pub fn load(&self, req: LoadRequest) {
         let generation = self.load_gen.get() + 1;
         self.load_gen.set(generation);
+        self.newest.send_replace(generation);
+        let newest = self.newest.subscribe();
         self.started.set(0);
         self.starting.take();
         self.overlays.borrow_mut().clear();
@@ -436,6 +483,7 @@ impl Engine {
             _ => None,
         };
         let (uri, suburi) = (req.url.clone(), ext.map(|s| s.url.clone()));
+        let ass = ext.is_some_and(|s| is_ass(s.codec.as_deref()));
         self.loaded_external.set(ext.map(|s| s.jellyfin_index));
         self.selection.set(req.subtitle);
         self.audio_ordinal.set(req.audio_ordinal);
@@ -466,7 +514,7 @@ impl Engine {
         let flags = self.text_flags();
         let offset = self.delay_ms.get() * 1_000_000;
         let starts = self.starts.clone();
-        let gate = self.gate.clone();
+        let (gate, sub_text) = (self.gate.clone(), self.sub_text.clone());
         // (Stopping also forgets a seek that still waits.)
         if let Some(h) = self.hand.borrow().as_ref() {
             h.set_state(gst::State::Null);
@@ -474,6 +522,11 @@ impl Engine {
         self.run(move |_| {
             gate.stopped();
             gate.with_file(suburi.is_some());
+            let text = suburi.as_deref().filter(|_| ass).and_then(|u| ass_text(u, generation, newest));
+            let suburi = text.as_ref().map(|(_, at)| at.clone()).or(suburi);
+            if let Ok(mut t) = sub_text.lock() {
+                *t = text.map(|(f, _)| f);
+            }
             let (done, wait) = std::sync::mpsc::channel();
             if starts.send_blocking(Start { generation, uri, suburi, flags, offset, done }).is_ok() {
                 // Nothing else touches the pipeline until the main loop has started it.
@@ -854,6 +907,7 @@ impl Engine {
         self._bus.replace(None);
         self.on_change.replace(None);
         self.starting.take();
+        self.newest.send_replace(0);
         self.hand.replace(None);
     }
 }

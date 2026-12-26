@@ -4,6 +4,7 @@
 //! chapters, the sleep timer, track and subtitle choices, progress reports, downloads played
 //! offline and SyncPlay. The screen is in screen.rs, the GStreamer engine in engine.rs.
 
+mod ass;
 mod bar;
 pub mod brightness;
 pub mod diag;
@@ -130,6 +131,10 @@ pub struct Player {
     kicked_at: Cell<i64>,
     /// Decode video in software (JELLYCTRL_HW_DECODE=0, or the hardware decoder got stuck on this video).
     software_only: Cell<bool>,
+    /// The video the hardware decoder got stuck on: only that one is decoded in software.
+    software_for: RefCell<Option<String>>,
+    /// How often the hardware decoder got stuck since the player was opened.
+    hangs: Cell<u32>,
     /// Pictures shown and dropped at the last check, and how many checks in a row dropped too many.
     frames_seen: Cell<(u64, u64)>,
     slow_windows: Cell<u32>,
@@ -257,6 +262,8 @@ fn open(win: &Window, args: Args) {
         recoveries: Cell::new(0),
         kicked_at: Cell::new(0),
         software_only: Cell::new(!hw),
+        software_for: RefCell::new(None),
+        hangs: Cell::new(0),
         frames_seen: Cell::new((0, 0)),
         slow_windows: Cell::new(0),
     });
@@ -424,10 +431,12 @@ impl Player {
         tracing::warn!("player: playback stuck at {} ms ({reason}, engine busy for {stuck} ms, no progress for {idle} ms): {action}", st.position_ms);
         diag::log("watchdog", &format!("reason={reason} action={action} pos={}s busy={stuck}ms no_progress={idle}ms {}", st.position_ms / 1000, e.diag_stats()));
         self.recoveries.set(step + 1);
-        // A hardware decoder that hung (or a picture that froze with it): software from now on.
+        // A hardware decoder that hung (or a picture that froze with it): software for the rest of this video.
         if reason != "network" && !self.software_only.get() && e.uses_hw_decoder() {
             self.software_only.set(true);
-            diag::log("watchdog", "decoder=software from now on");
+            self.hangs.set(self.hangs.get() + 1);
+            self.software_for.replace(self.queue.borrow().get(self.queue_index.get()).cloned());
+            diag::log("watchdog", "decoder=software for this video");
         }
         self.stall_speed.set(Some(st.speed));
         self.replace_engine();
@@ -776,7 +785,13 @@ impl Player {
         self.report_stop();
         self.stall_pos.set(None);
         self.stall_speed.set(None);
-        if self.engine().stuck_ms() > STUCK_MS {
+        let other_video = self.software_for.borrow().as_deref().is_some_and(|v| hardware_again(self.hangs.get(), v, &id));
+        if other_video {
+            self.software_for.replace(None);
+            self.software_only.set(false);
+            diag::log("decoder", "another video: hardware again");
+        }
+        if other_video || self.engine().stuck_ms() > STUCK_MS {
             self.replace_engine();
         }
         let generation = self.load_gen.get() + 1;
@@ -871,7 +886,7 @@ impl Player {
         if let Some(path) = crate::hook!("JELLYCTRL_TEST_SUB").ok().filter(|_| resolved.external_subs.is_empty()) {
             let url = gtk::glib::filename_to_uri(&path, None).map(|u| u.to_string()).unwrap_or_default();
             resolved.source.media_streams.push(MediaStream { kind: Some("Subtitle".into()), index: 999, codec: Some("srt".into()), display_title: Some("Test".into()), is_external: true, delivery_method: Some("External".into()), ..Default::default() });
-            resolved.external_subs.push(ExternalSub { jellyfin_index: 999, url, codec: Some("srt".into()), language: None, title: Some("Test".into()) });
+            resolved.external_subs.push(ExternalSub { jellyfin_index: 999, url, codec: path.rsplit_once('.').map(|(_, e)| e.to_string()), language: None, title: Some("Test".into()) });
             resolved.subtitle = SubSelection::External(999);
             resolved.subtitle_index = Some(999);
         }
@@ -1681,6 +1696,12 @@ fn stall_reason(stuck_ms: i64, buffering: bool) -> &'static str {
     }
 }
 
+/// The hardware decoder got stuck on `stuck_on`: does `next` try it again? Once; each time costs the wait until the
+/// watchdog sees it, so after the second one it's software until the player is closed.
+fn hardware_again(hangs: u32, stuck_on: &str, next: &str) -> bool {
+    hangs < 2 && !Item::same_id(stuck_on, next)
+}
+
 /// "The server converts it" is still open: not tried yet, not a download, not converted already.
 fn can_fall_back(tried_fallback: bool, offline: bool, transcoding: bool) -> bool {
     !(tried_fallback || offline || transcoding)
@@ -1714,6 +1735,9 @@ mod tests {
         // Direct play from the server.
         assert_eq!(stall_action(0, can_fall_back(false, false, false)), "restart");
         assert_eq!(stall_action(1, can_fall_back(false, false, false)), "transcode");
+        // Stuck in the hardware decoder: that video in software, the next one tries once more.
+        assert!(hardware_again(1, "a", "b") && !hardware_again(1, "a", "A"));
+        assert!(!hardware_again(2, "b", "c") && !hardware_again(2, "b", "b"));
         // The converted stream stalls too (it counts as tried, and is converted already).
         assert_eq!(stall_action(2, can_fall_back(true, false, true)), "give-up");
         // A download can't be converted, nor a stream that already is: restart once, then stop.
