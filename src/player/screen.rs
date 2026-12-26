@@ -310,7 +310,7 @@ fn build(p: &Rc<Player>) -> Ui {
     root.add_overlay(&dim);
     let hint = gtk::Label::builder().css_classes(["player-hint"]).halign(gtk::Align::Center).valign(gtk::Align::Center).can_target(false).visible(false).build();
     root.add_overlay(&hint);
-    let notice = gtk::Label::builder().css_classes(["player-notice"]).halign(gtk::Align::Center).valign(gtk::Align::Start).margin_top(72).wrap(true).max_width_chars(40).can_target(false).visible(false).build();
+    let notice = gtk::Label::builder().css_classes(["player-notice"]).halign(gtk::Align::Center).valign(gtk::Align::Start).margin_top(72).margin_start(16).margin_end(16).wrap(true).max_width_chars(40).can_target(false).visible(false).build();
     root.add_overlay(&notice);
 
     // Skip and up next, above the seek bar.

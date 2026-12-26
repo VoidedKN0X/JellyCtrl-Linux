@@ -1349,6 +1349,14 @@ impl Player {
 
     fn on_engine_change(self: &Rc<Self>) {
         let st = self.engine().state();
+        if self.engine().take_subtitles_missing() {
+            // Off in the list too: choosing them there tries once more.
+            if let Some(p) = self.playback.borrow_mut().as_mut() {
+                p.subtitle_index = None;
+                p.subtitle = SubSelection::Off;
+            }
+            self.set_notice(t("The subtitles couldn't be loaded. Choose them again to try once more."));
+        }
         if st.play_when_ready && !st.ended && self.sleep_paused.get() {
             self.sleep_paused.set(false);
             self.keep_awake(true);

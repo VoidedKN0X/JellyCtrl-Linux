@@ -102,6 +102,8 @@ struct Start {
     generation: u64,
     uri: String,
     suburi: Option<String>,
+    /// The chosen subtitle file couldn't be read (in time).
+    missing: bool,
     flags: Option<(u32, glib::Type)>,
     offset: i64,
     done: std::sync::mpsc::Sender<()>,
@@ -134,6 +136,7 @@ pub struct Engine {
     audio_ordinal: Cell<Option<i32>>,
     /// The external subtitle loaded as suburi (playbin takes one at a time).
     loaded_external: Cell<Option<i32>>,
+    subtitles_missing: Cell<bool>,
     /// The converted subtitle file that plays now (ass.rs): it's gone when this is closed.
     sub_text: Arc<std::sync::Mutex<Option<std::fs::File>>>,
     overlays: RefCell<Vec<glib::WeakRef<gst::Element>>>,
@@ -233,6 +236,7 @@ impl Engine {
             selection: Cell::new(SubSelection::Off),
             audio_ordinal: Cell::new(None),
             loaded_external: Cell::new(None),
+            subtitles_missing: Cell::new(false),
             sub_text: Arc::default(),
             overlays: RefCell::new(vec![]),
             style: Cell::new((1.0, 0xFFFFFF)),
@@ -260,7 +264,15 @@ impl Engine {
                     let pb = &e.playbin;
                     pb.set_property("uri", &st.uri);
                     pb.set_property("suburi", st.suburi);
-                    set_flags(pb, st.flags);
+                    // The film goes on without them, as with subtitles off, until they are chosen again.
+                    if st.missing {
+                        e.loaded_external.set(None);
+                        if matches!(e.selection.get(), SubSelection::External(_)) {
+                            e.selection.set(SubSelection::Off);
+                            e.subtitles_missing.set(true);
+                        }
+                    }
+                    set_flags(pb, if st.missing { e.text_flags() } else { st.flags });
                     if pb.find_property("text-offset").is_some() {
                         pb.set_property("text-offset", st.offset);
                     }
@@ -485,6 +497,7 @@ impl Engine {
         let (uri, suburi) = (req.url.clone(), ext.map(|s| s.url.clone()));
         let ass = ext.is_some_and(|s| is_ass(s.codec.as_deref()));
         self.loaded_external.set(ext.map(|s| s.jellyfin_index));
+        self.subtitles_missing.set(false);
         self.selection.set(req.subtitle);
         self.audio_ordinal.set(req.audio_ordinal);
         // (At another speed the very beginning goes through the gate too: its seek brings the speed.)
@@ -521,14 +534,17 @@ impl Engine {
         }
         self.run(move |_| {
             gate.stopped();
-            gate.with_file(suburi.is_some());
             let text = suburi.as_deref().filter(|_| ass).and_then(|u| ass_text(u, generation, newest));
-            let suburi = text.as_ref().map(|(_, at)| at.clone()).or(suburi);
+            // (Not in time or not readable: the film without it. GStreamer would ask for the same file again, and hold
+            // the film up until it comes.)
+            let suburi = if ass { text.as_ref().map(|(_, at)| at.clone()) } else { suburi };
+            let missing = ass && suburi.is_none();
+            gate.with_file(suburi.is_some());
             if let Ok(mut t) = sub_text.lock() {
                 *t = text.map(|(f, _)| f);
             }
             let (done, wait) = std::sync::mpsc::channel();
-            if starts.send_blocking(Start { generation, uri, suburi, flags, offset, done }).is_ok() {
+            if starts.send_blocking(Start { generation, uri, suburi, missing, flags, offset, done }).is_ok() {
                 // Nothing else touches the pipeline until the main loop has started it.
                 let _ = wait.recv();
             }
@@ -812,6 +828,11 @@ impl Engine {
         let Some(req) = self.req.borrow().clone() else { return };
         let (paused, speed) = (!self.state.borrow().play_when_ready, self.state.borrow().speed);
         self.load(LoadRequest { start_ms: ms, paused, speed, audio_ordinal: self.audio_ordinal.get(), subtitle: self.selection.get(), ..req });
+    }
+
+    /// Whether the chosen subtitle file couldn't be read (said once).
+    pub fn take_subtitles_missing(&self) -> bool {
+        self.subtitles_missing.take()
     }
 
     pub fn select_audio(&self, ordinal: i32) {
