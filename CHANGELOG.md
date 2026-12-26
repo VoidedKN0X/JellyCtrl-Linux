@@ -4,6 +4,24 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.22 (2026-12-26)
+
+In a film that has subtitles of its own, a chosen subtitle file (.srt) showed the wrong lines or came late, and starting further in with one could make the film hang. On a phone, every line now matched the time in the film: files and the film's own subtitles chosen in turn, off and on again, after jumps, and with a long file from a slow server. Nine starts further in, one after another, went without a hang. Choosing a file while the film is paused shows its line once it plays on.
+
+Films and downloads now go on at the newest place known on this phone. Before, a download played without the server started at the beginning; on a phone it now went on where it was left. (Its title was missing then too, found by reading the code.)
+
+The server is told in the right order when a film starts, how far it is and when it stops, one report after the other. An older place can't take the place of a newer one from this phone any more. (Found by reading the code.) Music uses the same order now: on a phone every song was reported as stopped before the next one started, also when skipping quickly with a slow server.
+
+Closing the app during a film or a song now tells the server where you stopped: the window goes at once, and the app itself ends when the server has answered, after 20 seconds at most. If the server doesn't answer, the place of a download is kept and sent the next time you open the app. With the app lock on, that now happens right after unlocking instead of up to two minutes later.
+
+After signing out, a place of that account can no longer be kept on the phone by a report that was still under way. (Found by reading the code.)
+
+The playback speed stays when you choose a subtitle file, and when the app has to start a film again because it hangs.
+
+Changing a track while a film plays, pausing at once and then jumping could make the film hang; on a phone it works now.
+
+Not solved yet: subtitle files in the .ass and .ssa formats probably show no lines (going by the code; not tried on a phone). Subtitles inside the film are not affected by this. Not tried: a subtitle file next to the subtitles of an HLS stream.
+
 ## v1.0.21 (2026-12-26)
 
 Subtitles from a file of their own (.srt) ran late after starting a film further in: each line came as many seconds late as the film had been started in. Seen on a phone with 1.0.20; in films without subtitles of their own they are on time now. Subtitle files in the .ass format were not tried.
