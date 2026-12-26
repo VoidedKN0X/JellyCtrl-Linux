@@ -57,9 +57,11 @@ const NET_BUFFER_BYTES: i32 = 96 * 1024 * 1024;
 const NET_HIGH_WATERMARK: f64 = 0.10;
 const NET_LOW_WATERMARK: f64 = 0.01;
 
-/// The lines of a separate .ass/.ssa file as .srt (ass.rs), on the engine's thread: GStreamer reads no such files.
+/// A separate subtitle file, read here on the engine's thread and handed to GStreamer from memory: by itself it would
+/// hold the film up until the server has sent it, however long that takes. `.ass` files come as .srt (ass.rs: GStreamer
+/// reads no such files), all others as they are, so it tells formats and letters apart as it does from an address.
 /// None when it can't be read (in time) or has nothing to show, and at once when another load took over.
-fn ass_text(url: &str, generation: u64, mut newest: tokio::sync::watch::Receiver<u64>) -> Option<(std::fs::File, String)> {
+fn subtitle_file(url: &str, ass: bool, generation: u64, mut newest: tokio::sync::watch::Receiver<u64>) -> Option<(std::fs::File, String)> {
     debug_assert!(!glib::MainContext::default().is_owner(), "not on the window's thread");
     let bytes = if url.starts_with("file:") {
         use std::io::Read;
@@ -87,9 +89,40 @@ fn ass_text(url: &str, generation: u64, mut newest: tokio::sync::watch::Receiver
         })?
     };
     let t = std::time::Instant::now();
-    let text = super::ass::in_memory(&bytes);
+    let text = if ass { super::ass::in_memory(&bytes) } else { has_times(&bytes).then(|| in_memory(&bytes)).flatten() };
     super::diag::log("subtitle-text", &format!("bytes={} shown={} ms={}", bytes.len(), text.is_some(), t.elapsed().as_millis()));
     text
+}
+
+/// Whether there is anything in it that can be a line with a time: the arrow of .srt and .vtt, or the start of a format
+/// without one ("{25}{50}", "[25][50]", "<SAMI>", "0:00:01:text"). In any encoding: only the ASCII letters are looked at.
+fn has_times(bytes: &[u8]) -> bool {
+    let ascii: Vec<u8> = bytes.iter().copied().filter(|b| *b != 0).collect();
+    let start = ascii.strip_prefix(b"\xef\xbb\xbf").or(ascii.strip_prefix(b"\xff\xfe")).or(ascii.strip_prefix(b"\xfe\xff")).unwrap_or(&ascii).trim_ascii_start();
+    ascii.windows(3).any(|w| w == b"-->")
+        || start.starts_with(b"{") || start.starts_with(b"[")
+        || start.get(..5).is_some_and(|w| w.eq_ignore_ascii_case(b"<sami"))
+        || start.first().is_some_and(u8::is_ascii_digit) && start.iter().take(12).filter(|b| **b == b':').count() >= 2
+}
+
+/// These bytes as a file that exists in memory only, with the address to play it from (as ass.rs does it).
+fn in_memory(bytes: &[u8]) -> Option<(std::fs::File, String)> {
+    use std::io::Write;
+    use std::os::fd::{AsRawFd, FromRawFd};
+    unsafe extern "C" {
+        fn memfd_create(name: *const std::ffi::c_char, flags: std::ffi::c_uint) -> std::ffi::c_int;
+    }
+    // SAFETY: a constant name and MFD_CLOEXEC; the descriptor is checked and belongs to the File alone.
+    let mut f = unsafe {
+        let fd = memfd_create(c"subtitles".as_ptr(), 1);
+        if fd < 0 {
+            return None;
+        }
+        std::fs::File::from_raw_fd(fd)
+    };
+    f.write_all(bytes).ok()?;
+    let at = format!("file:///proc/self/fd/{}", f.as_raw_fd());
+    Some((f, at))
 }
 
 fn is_ass(codec: Option<&str>) -> bool {
@@ -137,7 +170,7 @@ pub struct Engine {
     /// The external subtitle loaded as suburi (playbin takes one at a time).
     loaded_external: Cell<Option<i32>>,
     subtitles_missing: Cell<bool>,
-    /// The converted subtitle file that plays now (ass.rs): it's gone when this is closed.
+    /// The subtitle file that plays now, in memory: it's gone when this is closed.
     sub_text: Arc<std::sync::Mutex<Option<std::fs::File>>>,
     overlays: RefCell<Vec<glib::WeakRef<gst::Element>>>,
     style: Cell<(f64, u32)>,
@@ -534,11 +567,13 @@ impl Engine {
         }
         self.run(move |_| {
             gate.stopped();
-            let text = suburi.as_deref().filter(|_| ass).and_then(|u| ass_text(u, generation, newest));
+            // (A downloaded .srt is on this phone already: GStreamer reads it by itself.)
+            let read = ass || suburi.as_deref().is_some_and(|u| !u.starts_with("file:"));
+            let text = suburi.as_deref().filter(|_| read).and_then(|u| subtitle_file(u, ass, generation, newest));
             // (Not in time or not readable: the film without it. GStreamer would ask for the same file again, and hold
             // the film up until it comes.)
-            let suburi = if ass { text.as_ref().map(|(_, at)| at.clone()) } else { suburi };
-            let missing = ass && suburi.is_none();
+            let suburi = if read { text.as_ref().map(|(_, at)| at.clone()) } else { suburi };
+            let missing = read && suburi.is_none();
             gate.with_file(suburi.is_some());
             if let Ok(mut t) = sub_text.lock() {
                 *t = text.map(|(f, _)| f);
@@ -962,6 +997,29 @@ fn set_flags(pb: &gst::Element, flags: Option<(u32, glib::Type)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_file_with_times_counts() {
+        let srt = "1\n00:00:00,000 --> 00:00:01,000\n\u{c9}\u{e9}n\n\n";
+        let u16 = |le: bool| srt.encode_utf16().flat_map(|c| if le { c.to_le_bytes() } else { c.to_be_bytes() }).collect::<Vec<u8>>();
+        for (name, b) in [("srt", srt.as_bytes().to_vec()), ("cp1252", b"1\n00:00:00,000 --> 00:00:01,000\n\xc9\n".to_vec()), ("le", u16(true)), ("be", u16(false)), ("bom le", [vec![0xff, 0xfe], u16(true)].concat()),
+            ("vtt", b"WEBVTT\n\n00:01.000 --> 00:02.000\nx\n".to_vec()), ("sub", b"\xef\xbb\xbf{1}{25}first|second\n".to_vec()), ("mpl2", b"[10][20]x\n".to_vec()), ("smi", b"\n<SAMI><BODY></BODY></SAMI>".to_vec()), ("tmplayer", b"00:00:01:text\n".to_vec())] {
+            assert!(super::has_times(&b), "{name}");
+        }
+        let junk: Vec<u8> = (0..=255u8).cycle().take(10_240).collect();
+        for b in [&b""[..], b"\n\n", b"404 page not found", b"<html><body>Bad gateway</body></html>", &junk] {
+            assert!(!super::has_times(b), "{b:?}");
+        }
+    }
+
+    #[test]
+    fn a_file_in_memory_is_unchanged() {
+        let b: Vec<u8> = (0..=255u8).cycle().take(100_000).collect();
+        let (f, at) = super::in_memory(&b).unwrap();
+        assert_eq!(std::fs::read(at.strip_prefix("file://").unwrap()).unwrap(), b);
+        drop(f);
+        assert!(std::fs::read(at.strip_prefix("file://").unwrap()).is_err());
+    }
 
     #[test]
     fn subtitles_by_playbins_numbers() {
