@@ -391,6 +391,11 @@ pub fn open(win: &Window) {
             }
             last.replace(sig);
             let wifi_only = prefs::load().download_wifi_only;
+            // The button that was tapped goes with its row, the focus moves to the first row, and the list would follow it to
+            // the top: the next tap in the same place would be for another film. (Until a key is pressed.)
+            if let Some(v) = list.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>() {
+                v.set_scroll_to_focus(false);
+            }
             list.remove_all();
             for e in &entries {
                 list.append(&row(&win, e, wifi_only));
@@ -399,7 +404,31 @@ pub fn open(win: &Window) {
         }
     };
     fill();
-    downloads::watch(&stack, fill);
+    {
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let list = list.downgrade();
+        keys.connect_key_pressed(move |_, _, _, _| {
+            if let Some(v) = list.upgrade().and_then(|l| l.ancestor(gtk::Viewport::static_type())).and_downcast::<gtk::Viewport>() {
+                v.set_scroll_to_focus(true);
+            }
+            gtk::glib::Propagation::Proceed
+        });
+        page.add_controller(keys);
+    }
+    // Not while a finger is down: the button under it would go with its row, and that tap would do nothing.
+    let (fill, waiting) = (Rc::new(fill), Rc::new(std::cell::Cell::new(false)));
+    downloads::watch(&stack, move || {
+        if waiting.replace(true) {
+            return;
+        }
+        let (fill, waiting) = (fill.clone(), waiting.clone());
+        rt::spawn_local(async move {
+            rt::finger_up().await;
+            waiting.set(false);
+            fill();
+        });
+    });
     win.push(&page);
 }
 
