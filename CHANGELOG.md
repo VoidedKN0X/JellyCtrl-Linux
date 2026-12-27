@@ -4,6 +4,17 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.25 (2026-12-27)
+
+Leaving Settings while JellyCtrl asked for your finger could still turn fingerprint unlock on. The question now ends when you leave the page. (Seen on a Fairphone 6 with a stand-in fingerprint reader; not tried with a real finger.)
+
+- When the first photo of a folder couldn't be shown, a tap on another one could open the first, going by the code. The one you tap opens now.
+- Turned sideways with very large text, the pages with posters grew without end and the window could stay empty.
+- After deleting a download the list jumped to the top, so the next tap could be for another film. It stays where it is now.
+- While something was downloading, a press on a button in that list was often lost.
+- A screen reader says what the account button is, not only its letter.
+- Long titles of libraries fit beside the buttons.
+
 ## v1.0.24 (2026-12-27)
 
 - When Jellyfin refuses your sign-in, the app no longer sends the same sign-in again and again by itself. The page says so, and it is sent again after "Retry", a new sign-in or when you open the app again. A page of a Wi-Fi network or a proxy in between doesn't count as a refusal: then it just goes on trying.
