@@ -4,6 +4,16 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.26 (2026-12-27)
+
+Opening a photo from a large folder could use up the phone's memory and end the app: it opened every photo of the folder at full size. Now only the photo you look at and the ones beside it are opened. (Tried with a made-up folder of 300 photos on a Fairphone 6 and on a PC with the phone's system.)
+- **Fixed:** Double tap on a photo zooms to where you tapped, not to the middle, and no longer hides the bars.
+- **New:** A photo that can't be opened says so; before, the screen stayed black.
+- **Better:** Recordings and the tracks of a playlist load their pictures as you scroll.
+- **Fixed:** Saving a user's rights, your audio and subtitle settings, server settings or the details of a film or show changes only what you changed. It wrote everything back as it was when the page opened, so a change made elsewhere in the meantime was lost, and if the server's answer was incomplete, all rights of that user could be emptied. In that case nothing is saved now and the app says so.
+- **Fixed:** A genre or studio with a comma in its name is no longer split in two when you change something else.
+- **Fixed:** With very large text the page of a user was wider than the screen, so its switches were out of view.
+
 ## v1.0.25 (2026-12-27)
 
 Leaving Settings while JellyCtrl asked for your finger could still turn fingerprint unlock on. The question now ends when you leave the page. (Seen on a Fairphone 6 with a stand-in fingerprint reader; not tried with a real finger.)

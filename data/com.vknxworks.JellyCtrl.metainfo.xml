@@ -97,6 +97,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.26" date="2026-12-27">
+      <description>
+        <p>Opening a photo from a large folder could use up the phone's memory and end the app: it opened every photo of the folder at full size. Now only the photo you look at and the ones beside it are opened. (Tried with a made-up folder of 300 photos on a Fairphone 6 and on a PC with the phone's system.)</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.26</url>
+    </release>
     <release version="1.0.25" date="2026-12-27">
       <description>
         <p>Leaving Settings while JellyCtrl asked for your finger could still turn fingerprint unlock on. The question now ends when you leave the page. (Seen on a Fairphone 6 with a stand-in fingerprint reader; not tried with a real finger.)</p>
