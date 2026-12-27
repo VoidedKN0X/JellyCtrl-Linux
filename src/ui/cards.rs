@@ -284,7 +284,9 @@ impl PagedGrid {
             let g = grid.downgrade();
             let fit = move || {
                 let Some(g) = g.upgrade() else { return };
-                let w = g.width();
+                // (No wider than the window: cards that need more room than there is made the grid wider, a wider grid got more
+                // columns, and so on without end.)
+                let w = g.width().min(g.root().map_or(i32::MAX, |r| r.width()));
                 if w > 0 && w != last.get() {
                     last.set(w);
                     let min_cell = match store.item(0).and_then(|o| item_of(&o)).map(|i| fmt::poster_aspect(&i)) {

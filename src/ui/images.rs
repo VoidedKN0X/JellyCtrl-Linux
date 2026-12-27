@@ -184,8 +184,9 @@ pub fn art(url: Option<&str>, width: i32, height: i32, placeholder: Option<&str>
     let ph = gtk::Box::builder().css_classes(["art-placeholder"]).hexpand(true).vexpand(true).build();
     match placeholder {
         Some(text) if !text.is_empty() => {
-            let l = gtk::Label::builder().label(text).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["art-placeholder-text"]).hexpand(true).valign(gtk::Align::Center).build();
-            l.set_max_width_chars(12);
+            let l = gtk::Label::builder().label(text).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["art-placeholder-text"]).hexpand(true).valign(gtk::Align::Center).build();
+            // (A card keeps its own width, however large the text.)
+            l.set_max_width_chars(if width > 0 { 1 } else { 12 });
             ph.append(&l);
         }
         _ => {
