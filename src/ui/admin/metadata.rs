@@ -11,6 +11,7 @@ use gtk::glib;
 use serde_json::{Value, json};
 
 use super::{client, humanize_key, loader, page, run};
+use crate::api::admin::{merged, saving};
 use crate::i18n::{f, t};
 use crate::ui::widgets::{self, Group};
 use crate::ui::window::Window;
@@ -121,10 +122,17 @@ pub(super) fn form(win: &Window, id: &str, raw: Value) -> gtk::Widget {
         let mut fields: HashMap<String, String> = entries.iter().map(|(k, e)| (k.clone(), e.text().to_string())).collect();
         let b = overview.buffer();
         fields.insert("Overview".into(), b.text(&b.start_iter(), &b.end_iter(), false).to_string());
-        let updated = updated_item(&raw, &fields);
+        let (shown, edited) = (updated_item(&raw, &field_texts(&raw)), updated_item(&raw, &fields));
+        let complete = raw.is_object();
         let Ok(c) = client() else { return };
         let (id, w2, me) = (id.clone(), w.clone(), me.clone());
-        run(&w, async move { c.update_item(&id, &updated).await }, Some(t("Saved")), move || {
+        let save = async move {
+            let _turn = saving().await;
+            // Only what was changed here goes into the item as it is now.
+            let now = if complete { c.item_raw(&id).await? } else { Value::Null };
+            c.update_item(&id, &merged(&shown, &edited, &now)?).await
+        };
+        run(&w, save, Some(t("Saved")), move || {
             // Close the editor if it's still on screen.
             if me.upgrade().is_some_and(|b| b.is_mapped()) {
                 w2.pop();

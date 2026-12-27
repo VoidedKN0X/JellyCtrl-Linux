@@ -809,5 +809,6 @@
 "{n} files, {size}": "{n} bestanden, {size}",
 "This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
 "Touch the fingerprint sensor": "Raak de vingerafdruksensor aan",
-"Sign in again": "Opnieuw aanmelden"
+"Sign in again": "Opnieuw aanmelden",
+"The server's answer was incomplete, so nothing was saved.": "Het antwoord van de server was onvolledig, dus er is niets opgeslagen."
 }

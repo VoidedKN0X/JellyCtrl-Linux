@@ -203,6 +203,48 @@ pub fn with(obj: &Value, key: &str, value: Value) -> Value {
     o
 }
 
+/// `now` (read from the server just before saving) with what the user changed between `shown` and
+/// `edited`. Everything else stays as it is on the server now, also what changed there meanwhile and
+/// the fields this app doesn't know. An answer without the object (`shown` or `now`) is an error:
+/// saving without it would post an almost empty one, and the rest would be lost.
+pub fn merged(shown: &Value, edited: &Value, now: &Value) -> Result<Value> {
+    let (Some(shown), Some(edited), Some(now)) = (shown.as_object(), edited.as_object(), now.as_object()) else {
+        return Err(incomplete());
+    };
+    let mut out = now.clone();
+    for (key, v) in edited {
+        let old = shown.get(key);
+        if old == Some(v) {
+            continue;
+        }
+        // The libraries a user may see are ticked one by one: only those that were changed.
+        let v = match (key.as_str(), v.as_array(), now.get(key).and_then(Value::as_array)) {
+            ("EnabledFolders", Some(edited), Some(now)) => {
+                let empty = vec![];
+                let old = old.and_then(Value::as_array).unwrap_or(&empty);
+                let mut list: Vec<Value> = now.iter().filter(|x| edited.contains(x) || !old.contains(x)).cloned().collect();
+                list.extend(edited.iter().filter(|x| !old.contains(x) && !now.contains(x)).cloned());
+                Value::Array(list)
+            }
+            _ => v.clone(),
+        };
+        out.insert(key.clone(), v);
+    }
+    Ok(Value::Object(out))
+}
+
+/// Held while something is read, changed and written back whole: one at a time, or a second change
+/// read before the first was written would take that one back.
+pub async fn saving() -> tokio::sync::MutexGuard<'static, ()> {
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    TURN.lock().await
+}
+
+/// The server left out what was to be saved.
+pub fn incomplete() -> anyhow::Error {
+    anyhow::Error::new(crate::ui::util::Message(crate::i18n::t("The server's answer was incomplete, so nothing was saved.").into()))
+}
+
 impl Client {
     // ---------- system ----------
 
@@ -258,6 +300,25 @@ impl Client {
     /// Rename etc.: sends the whole user object back.
     pub async fn update_user(&self, id: &str, user: &Value) -> Result<()> {
         self.post_unit("Users", &Q::new().s("userId", id), Some(user)).await
+    }
+    /// Saves a user's name (when `name` is given) and what changed in the rights, both put into the
+    /// user as the server has it now. Nothing is written unless that answer is complete.
+    pub async fn save_user(&self, id: &str, name: Option<&str>, shown: &Value, edited: &Value) -> Result<()> {
+        let _turn = saving().await;
+        let user = self.user_raw(id).await?;
+        let now = user.get("Policy").unwrap_or(&Value::Null);
+        let policy = merged(shown, edited, now)?;
+        if let Some(name) = name {
+            // (The server takes the user's own settings from this one too.)
+            if !user.get("Configuration").is_some_and(Value::is_object) {
+                return Err(incomplete());
+            }
+            self.update_user(id, &with(&user, "Name", json!(name))).await?;
+        }
+        if policy != *now {
+            self.update_user_policy(id, &policy).await?;
+        }
+        Ok(())
     }
     /// Resets first (so no current password is needed), then sets the new one ("" removes it).
     pub async fn admin_set_password(&self, id: &str, new_password: &str) -> Result<()> {
@@ -361,6 +422,30 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_changes_only_what_was_changed() {
+        let shown = json!({"IsAdministrator": false, "EnableAllFolders": false, "MaxActiveSessions": 2, "EnabledFolders": ["a", "b"], "Future": {"x": 1}});
+        let mut edited = shown.clone();
+        edited["MaxActiveSessions"] = json!(3);
+        edited["EnabledFolders"] = json!(["b", "c"]);
+        // Meanwhile: made an administrator, given library d, and a field this app has never seen.
+        let now = json!({"IsAdministrator": true, "EnableAllFolders": false, "MaxActiveSessions": 2, "EnabledFolders": ["a", "b", "d"], "Future": {"x": 2}, "New": [1]});
+        let m = merged(&shown, &edited, &now).unwrap();
+        assert_eq!(m, json!({"IsAdministrator": true, "EnableAllFolders": false, "MaxActiveSessions": 3, "EnabledFolders": ["b", "d", "c"], "Future": {"x": 2}, "New": [1]}));
+        // Nothing changed here: as it is on the server.
+        assert_eq!(merged(&shown, &shown, &now).unwrap(), now);
+    }
+
+    #[test]
+    fn an_answer_without_the_object_saves_nothing() {
+        let full = json!({"IsAdministrator": true});
+        for none in [Value::Null, json!([]), json!("x")] {
+            assert!(merged(&full, &full, &none).is_err());
+            assert!(merged(&none, &full, &full).is_err());
+            assert!(merged(&none, &none, &full).is_err());
+        }
+    }
 
     #[test]
     fn bodies_match_android() {

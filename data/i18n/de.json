@@ -809,5 +809,6 @@
 "{n} files, {size}": "{n} Dateien, {size}",
 "This couldn't be saved. Is this phone's storage full?": "Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
 "Touch the fingerprint sensor": "Berühre den Fingerabdrucksensor",
-"Sign in again": "Erneut anmelden"
+"Sign in again": "Erneut anmelden",
+"The server's answer was incomplete, so nothing was saved.": "Die Antwort des Servers war unvollständig, daher wurde nichts gespeichert."
 }

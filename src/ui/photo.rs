@@ -16,60 +16,95 @@ use crate::ui::util::humanize;
 use crate::ui::widgets;
 use crate::ui::window::Window;
 
-/// One photo that can zoom: a picture in a scrolled view, made bigger than the screen to zoom.
-fn zoomable(url: &str, carousel: &adw::Carousel, chrome: Rc<dyn Fn()>) -> gtk::ScrolledWindow {
-    let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).build();
-    crate::ui::images::load(&pic, url);
+/// One photo: pinch or double-tap to zoom, a tap calls `chrome`. It loads while it is kept.
+fn zoomable(url: &str, name: &str, carousel: &adw::Carousel, chrome: Rc<dyn Fn()>) -> gtk::ScrolledWindow {
+    let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).can_shrink(true).hexpand(true).vexpand(true).alternative_text(name).build();
+    let (w, url) = (pic.downgrade(), url.to_string());
+    rt::spawn_local(async move {
+        // (Taken out of the carousel: left behind.)
+        let wanted = || w.upgrade().is_some_and(|p| p.root().is_some());
+        let tex = crate::ui::images::photo(&url, wanted).await;
+        if let Some(pic) = w.upgrade() {
+            match tex {
+                Some(t) => pic.set_paintable(Some(&t)),
+                // (Not for one that was left behind.)
+                None if pic.root().is_some() => {
+                    if let Some(sc) = pic.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
+                        sc.set_child(Some(&widgets::empty("dialog-warning-symbolic", t("Couldn't load this"), None)));
+                    }
+                }
+                None => {}
+            }
+        }
+    });
     let sc = gtk::ScrolledWindow::builder().hexpand(true).vexpand(true).hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::External).child(&pic).build();
-    let scale = Rc::new(Cell::new(1.0f64));
-    let apply: Rc<dyn Fn(f64)> = {
-        let (pic, sc, scale, carousel) = (pic.clone(), sc.clone(), scale.clone(), carousel.clone());
-        Rc::new(move |s: f64| {
-            let s = s.clamp(1.0, 6.0);
-            scale.set(s);
-            let (w, h) = (sc.width().max(1), sc.height().max(1));
-            if s <= 1.01 {
+    let zoom = Rc::new(Cell::new(1.0f64));
+    // `at`: what comes to the middle, as a part of the width and of the height; else what is there now stays there.
+    let to = {
+        // (Weak: the scroller holds the gestures.)
+        let (pic, sc, zoom, carousel) = (pic.downgrade(), sc.downgrade(), zoom.clone(), carousel.downgrade());
+        move |z: f64, at: Option<(f64, f64)>| {
+            let (Some(pic), Some(sc)) = (pic.upgrade(), sc.upgrade()) else { return };
+            let z = if z <= 1.05 { 1.0 } else { z.min(6.0) };
+            zoom.set(z);
+            // Swiping to the next photo only when not zoomed in.
+            if let Some(c) = carousel.upgrade() {
+                c.set_interactive(z == 1.0);
+            }
+            // (Before the page is laid out again: a place that is set during or after that isn't shown.)
+            for (adj, at) in [(sc.hadjustment(), at.map(|a| a.0)), (sc.vadjustment(), at.map(|a| a.1))] {
+                let page = adj.page_size();
+                let part = at.unwrap_or((adj.value() + page / 2.0) / adj.upper().max(1.0));
+                adj.set_upper(page * z);
+                adj.set_value(part * page * z - page / 2.0);
+            }
+            if z == 1.0 {
                 pic.set_size_request(-1, -1);
             } else {
-                pic.set_size_request((w as f64 * s) as i32, (h as f64 * s) as i32);
-                // Keep the middle in view.
-                let (sc2, s2) = (sc.clone(), s);
-                gtk::glib::idle_add_local_once(move || {
-                    let (ha, va) = (sc2.hadjustment(), sc2.vadjustment());
-                    ha.set_value((ha.upper() - ha.page_size()) / 2.0);
-                    va.set_value((va.upper() - va.page_size()) / 2.0);
-                    let _ = s2;
-                });
+                pic.set_size_request((sc.width() as f64 * z) as i32, (sc.height() as f64 * z) as i32);
             }
-            // Swiping to the next photo only when not zoomed in.
-            carousel.set_interactive(s <= 1.01);
-        })
+        }
     };
     let click = gtk::GestureClick::new();
+    let waiting: Rc<Cell<Option<gtk::glib::SourceId>>> = Rc::default();
+    let down = Rc::new(Cell::new((0.0f64, 0.0f64)));
     {
-        let (apply, scale) = (apply.clone(), scale.clone());
-        click.connect_released(move |g, n, _, _| {
-            if n == 2 {
-                apply(if scale.get() > 1.01 { 1.0 } else { 2.5 });
-            } else if n == 1 {
-                let c = chrome.clone();
-                // Wait a moment: a second tap makes it a double-tap.
-                let seq = g.current_sequence();
-                let _ = seq;
-                gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(260), move || c());
+        let (to, zoom, sc, waiting) = (to.clone(), zoom.clone(), sc.downgrade(), waiting.clone());
+        let down = down.clone();
+        click.connect_pressed(move |_, n, x, y| {
+            down.set((x, y));
+            if n != 2 {
+                return;
+            }
+            // The first of the two taps doesn't count as one of its own.
+            if let Some(id) = waiting.take() {
+                id.remove();
+            }
+            if zoom.get() > 1.0 {
+                to(1.0, None);
+            } else if let Some(sc) = sc.upgrade() {
+                to(2.5, Some((x / sc.width().max(1) as f64, y / sc.height().max(1) as f64)));
             }
         });
     }
+    click.connect_released(move |_, n, x, y| {
+        // (Not after a drag.)
+        if n == 1 && (x - down.get().0).hypot(y - down.get().1) < 12.0 {
+            let (chrome, waiting2) = (chrome.clone(), waiting.clone());
+            let id = gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(260), move || {
+                waiting2.take();
+                chrome();
+            });
+            waiting.set(Some(id));
+        }
+    });
     sc.add_controller(click);
-    let zoom = gtk::GestureZoom::new();
-    {
-        let start = Rc::new(Cell::new(1.0));
-        let (s1, sc1) = (start.clone(), scale.clone());
-        zoom.connect_begin(move |_, _| s1.set(sc1.get()));
-        let apply = apply.clone();
-        zoom.connect_scale_changed(move |_, d| apply(start.get() * d));
-    }
-    sc.add_controller(zoom);
+    let pinch = gtk::GestureZoom::new();
+    let base = Rc::new(Cell::new(1.0));
+    let b = base.clone();
+    pinch.connect_begin(move |_, _| b.set(zoom.get()));
+    pinch.connect_scale_changed(move |_, d| to(base.get() * d, None));
+    sc.add_controller(pinch);
     sc
 }
 
@@ -115,23 +150,46 @@ pub fn open(win: &Window, parent_id: &str, start_id: &str) {
                 back.set_visible(v);
             })
         };
-        for ph in &photos {
-            let url = client.image_url(&ph.id, "Primary", ph.image_tags.get("Primary").map(|s| s.as_str()), Some(2400), None);
-            carousel.append(&zoomable(&url, &carousel, chrome.clone()));
-        }
         let n = photos.len();
+        let pages: Vec<adw::Bin> = photos.iter().map(|_| adw::Bin::builder().hexpand(true).vexpand(true).build()).collect();
+        for p in &pages {
+            carousel.append(p);
+        }
+        // Only the photo you look at and the ones beside it are there: a folder can hold thousands.
+        let look_at = {
+            let (photos, carousel) = (photos.clone(), carousel.downgrade());
+            move |i: usize| {
+                let Some(carousel) = carousel.upgrade() else { return };
+                // (A photo that left while zoomed in had stopped the swiping.)
+                carousel.set_interactive(true);
+                // (The one in view first.)
+                for (k, page) in pages.iter().enumerate().filter(|(k, _)| *k == i).chain(pages.iter().enumerate().filter(|(k, _)| *k != i)) {
+                    if k.abs_diff(i) > 1 {
+                        page.set_child(gtk::Widget::NONE);
+                    } else if page.child().is_none() {
+                        let ph = &photos[k];
+                        let url = client.image_url(&ph.id, "Primary", ph.image_tags.get("Primary").map(|s| s.as_str()), Some(2400), None);
+                        page.set_child(Some(&zoomable(&url, ph.name(), &carousel, chrome.clone())));
+                    }
+                }
+            }
+        };
         let label = {
             let photos = photos.clone();
             move |i: usize| format!("{} / {}  ·  {}", i + 1, n, photos.get(i).map(|p| p.name()).unwrap_or(""))
         };
         let start_i = photos.iter().position(|p| p.id == start).unwrap_or(0);
         cap.set_label(&label(start_i));
-        {
-            let cap = cap.clone();
-            carousel.connect_page_changed(move |_, i| cap.set_label(&label(i as usize)));
-        }
         st.add_named(&carousel, Some("photos"));
         st.set_visible_child_name("photos");
+        look_at(start_i);
+        {
+            let cap = cap.clone();
+            carousel.connect_page_changed(move |_, i| {
+                cap.set_label(&label(i as usize));
+                look_at(i as usize);
+            });
+        }
         if start_i > 0 {
             let c2 = carousel.clone();
             // Once the carousel has its size: before that it can stay on the first.

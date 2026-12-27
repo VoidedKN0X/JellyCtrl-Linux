@@ -62,10 +62,38 @@ pub async fn texture(url: String) -> Option<gdk::Texture> {
     if let Some(t) = MEMORY.with(|m| m.borrow().get(&url).cloned()) {
         return Some(t);
     }
+    let tex = gdk::Texture::from_bytes(&glib::Bytes::from_owned(fetch(&url, &SMALL).await?)).ok()?;
+    remember(&url, &tex);
+    Some(tex)
+}
+
+/// A whole photo, for the viewer: not kept in memory after it, one decoded at a time and beside the window.
+/// None too when `wanted` says that nobody looks at it any more.
+pub async fn photo(url: &str, wanted: impl Fn() -> bool) -> Option<gdk::Texture> {
+    static ONE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    if !wanted() {
+        return None;
+    }
+    // (Fetched outside the turn: a slow one that was swiped away doesn't hold up the next.)
+    let bytes = fetch(url, &WHOLE).await?;
+    let _turn = ONE.acquire().await.ok()?;
+    if !wanted() {
+        return None;
+    }
+    rt::run(async move { tokio::task::spawn_blocking(move || gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()).await.ok().flatten() }).await
+}
+
+/// A few pictures at a time (a page of 400 posters doesn't open 400 connections at once).
+static SMALL: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(6);
+/// The photo you look at doesn't wait for the posters behind it.
+static WHOLE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+
+/// The bytes of the picture at `url`, from the disk cache or the server, with a place in `slots`.
+async fn fetch(url: &str, slots: &'static tokio::sync::Semaphore) -> Option<Vec<u8>> {
     let client = crate::data::accounts::client();
-    let file = cache_file(&url);
-    let u2 = url.clone();
-    let bytes = rt::run(async move {
+    let file = cache_file(url);
+    let u2 = url.to_string();
+    rt::run(async move {
         // Image addresses carry the image's tag, so a cached copy stays right; a month at most.
         if let Ok(meta) = std::fs::metadata(&file) {
             if meta.modified().ok().and_then(|m| m.elapsed().ok()).is_some_and(|age| age.as_secs() < 30 * 86_400) {
@@ -74,9 +102,7 @@ pub async fn texture(url: String) -> Option<gdk::Texture> {
                 }
             }
         }
-        // A few pictures at a time (a page of 400 posters doesn't open 400 connections at once).
-        static SLOTS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
-        let _slot = SLOTS.get_or_init(|| tokio::sync::Semaphore::new(6)).acquire().await.ok()?;
+        let _slot = slots.acquire().await.ok()?;
         let b = match client {
             Some(c) => c.get_bytes(&u2).await.ok()?,
             None => {
@@ -91,10 +117,7 @@ pub async fn texture(url: String) -> Option<gdk::Texture> {
         let _ = std::fs::write(&file, &b);
         Some(b)
     })
-    .await?;
-    let tex = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()?;
-    remember(&url, &tex);
-    Some(tex)
+    .await
 }
 
 thread_local! {
@@ -122,6 +145,53 @@ pub fn load_pending(w: &gtk::Widget) {
         load_pending(&ch);
         c = ch.next_sibling();
     }
+}
+
+/// Loads the pictures that [deferring] left waiting in the children of `list` (inside a page that scrolls up
+/// and down) once they are within a screen of what shows.
+pub fn load_near(list: &impl IsA<gtk::Widget>) {
+    let (list, waiting) = (list.upcast_ref::<gtk::Widget>(), std::rc::Rc::new(std::cell::Cell::new(false)));
+    let weak = list.downgrade();
+    let scroller = |w: &gtk::Widget| w.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>();
+    let near = std::rc::Rc::new(move || {
+        if waiting.replace(true) {
+            return;
+        }
+        let (weak, waiting, mut rounds) = (weak.clone(), waiting.clone(), 0);
+        glib::timeout_add_local(std::time::Duration::from_millis(40), move || {
+            waiting.set(false);
+            let Some((list, sc)) = weak.upgrade().and_then(|l| scroller(&l).map(|sc| (l, sc))) else { return glib::ControlFlow::Break };
+            let h = sc.height() as f32;
+            // (A row that shows but has no place yet, as this came before the list was laid out: once more, for a second at most.)
+            let (mut c, mut early) = (list.first_child(), false);
+            while let Some(row) = c {
+                c = row.next_sibling();
+                if row.compute_bounds(&sc).is_some_and(|b| b.height() > 0.0 && b.y() + b.height() > -h && b.y() < 2.0 * h) {
+                    load_pending(&row);
+                } else {
+                    early |= row.is_mapped() && row.height() == 0;
+                }
+            }
+            rounds += 1;
+            let again = early && rounds < 25;
+            waiting.set(again);
+            if again { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
+    });
+    let followed: std::rc::Rc<RefCell<Option<(gtk::Adjustment, [glib::SignalHandlerId; 2])>>> = Default::default();
+    let f2 = followed.clone();
+    list.connect_map(move |list| {
+        near();
+        let Some(adj) = scroller(list).map(|sc| sc.vadjustment()) else { return };
+        let (n, n2) = (near.clone(), near.clone());
+        let ids = [adj.connect_value_changed(move |_| n()), adj.connect_changed(move |_| n2())];
+        followed.replace(Some((adj, ids)));
+    });
+    list.connect_unmap(move |_| {
+        if let Some((adj, ids)) = f2.take() {
+            ids.into_iter().for_each(|i| adj.disconnect(i));
+        }
+    });
 }
 
 /// Loads `url` into `pic` (keeps whatever is there when it can't be loaded). A picture reused for

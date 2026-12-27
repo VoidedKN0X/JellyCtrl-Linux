@@ -131,7 +131,8 @@ pub fn open_user(win: &Window, id: &str) {
 
 pub(super) fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFolderInfo>, reload: Reload) -> gtk::Widget {
     let body = widgets::column();
-    let policy = Rc::new(RefCell::new(user.get("Policy").cloned().filter(|p| p.is_object()).unwrap_or_else(|| json!({}))));
+    let shown = user.get("Policy").cloned().unwrap_or(Value::Null);
+    let policy = Rc::new(RefCell::new(shown.clone()));
     let original_name = user.get("Name").and_then(|n| n.as_str()).unwrap_or("").to_string();
 
     body.append(&section_title(t("Profile")));
@@ -140,28 +141,29 @@ pub(super) fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFo
     let name = adw::EntryRow::builder().title(t("Name")).text(&original_name).build();
     g.add(&name);
     body.append(&g.root);
-    let buttons = gtk::Box::builder().spacing(8).margin_start(16).margin_end(16).margin_top(14).build();
+    // (Side by side they made the page wider than the screen with large text.)
+    let across = if widgets::large_text() { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal };
+    let buttons = gtk::Box::builder().orientation(across).spacing(8).margin_start(16).margin_end(16).margin_top(14).build();
     let save = gtk::Button::builder().label(t("Save changes")).css_classes(["suggested-action", "pill"]).build();
     let set_pw = gtk::Button::builder().label(t("Set password")).css_classes(["pill"]).build();
-    buttons.append(&save);
-    buttons.append(&set_pw);
+    for b in [&save, &set_pw] {
+        if let Some(l) = b.child().and_downcast::<gtk::Label>() {
+            l.set_wrap(true);
+            l.set_justify(gtk::Justification::Center);
+        }
+        buttons.append(b);
+    }
     body.append(&buttons);
     {
-        let (w, id, user, policy, name, reload) = (win.clone(), id.to_string(), user.clone(), policy.clone(), name.clone(), reload.clone());
+        let (w, id, shown, policy, name, reload) = (win.clone(), id.to_string(), shown.clone(), policy.clone(), name.clone(), reload.clone());
         save.connect_clicked(move |_| {
             let Ok(c) = client() else { return };
             let new_name = name.text().to_string();
-            let updated = with(&user, "Name", json!(new_name));
             let rename = new_name != original_name;
-            let (id, p, reload) = (id.clone(), policy.borrow().clone(), reload.clone());
+            let (id, shown, p, reload) = (id.clone(), shown.clone(), policy.borrow().clone(), reload.clone());
             run(
                 &w,
-                async move {
-                    if rename {
-                        c.update_user(&id, &updated).await?;
-                    }
-                    c.update_user_policy(&id, &p).await
-                },
+                async move { c.save_user(&id, rename.then_some(new_name.as_str()), &shown, &p).await },
                 Some(t("Saved")),
                 move || reload(),
             );
@@ -172,6 +174,37 @@ pub(super) fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFo
         set_pw.connect_clicked(move |_| set_password(&w, &id, &name.text()));
     }
 
+    // Without the rights in the answer there is nothing to show or change (and nothing is saved).
+    if shown.is_object() {
+        rights(&body, &policy, libs);
+    }
+
+    let delete = gtk::Button::builder().label(t("Delete user")).css_classes(["flat", "error-text"]).halign(gtk::Align::Start).margin_start(10).margin_top(20).build();
+    {
+        let (w, id, name, me) = (win.clone(), id.to_string(), name.clone(), body.downgrade());
+        delete.connect_clicked(move |_| {
+            let me = me.clone();
+            let n = name.text().to_string();
+            let title = if n.is_empty() { t("Delete user?").to_string() } else { f("Delete {a0}?", &[("a0", &n)]) };
+            let (w2, id) = (w.clone(), id.clone());
+            widgets::confirm(&w, &title, Some(t("Their watch history, favorites and settings are removed. This can't be undone.")), t("Delete"), true, move || {
+                let Ok(c) = client() else { return };
+                let (id, w3, me) = (id.clone(), w2.clone(), me.clone());
+                run(&w2, async move { c.delete_user(&id).await }, None, move || {
+                    // Close the user's page if it's still the one on screen.
+                    if me.upgrade().is_some_and(|b| b.is_mapped()) {
+                        w3.pop();
+                    }
+                });
+            });
+        });
+    }
+    body.append(&delete);
+    body.upcast()
+}
+
+/// Library access and permissions: `policy` follows what is changed.
+fn rights(body: &gtk::Box, policy: &Rc<RefCell<Value>>, libs: Vec<VirtualFolderInfo>) {
     // Library access.
     body.append(&section_title(t("Library access")));
     let all = policy.borrow().get("EnableAllFolders").and_then(|v| v.as_bool()).unwrap_or(true);
@@ -217,29 +250,6 @@ pub(super) fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFo
         first.set_margin_top(0);
     }
     body.append(&editor);
-
-    let delete = gtk::Button::builder().label(t("Delete user")).css_classes(["flat", "error-text"]).halign(gtk::Align::Start).margin_start(10).margin_top(20).build();
-    {
-        let (w, id, name, me) = (win.clone(), id.to_string(), name.clone(), body.downgrade());
-        delete.connect_clicked(move |_| {
-            let me = me.clone();
-            let n = name.text().to_string();
-            let title = if n.is_empty() { t("Delete user?").to_string() } else { f("Delete {a0}?", &[("a0", &n)]) };
-            let (w2, id) = (w.clone(), id.clone());
-            widgets::confirm(&w, &title, Some(t("Their watch history, favorites and settings are removed. This can't be undone.")), t("Delete"), true, move || {
-                let Ok(c) = client() else { return };
-                let (id, w3, me) = (id.clone(), w2.clone(), me.clone());
-                run(&w2, async move { c.delete_user(&id).await }, None, move || {
-                    // Close the user's page if it's still the one on screen.
-                    if me.upgrade().is_some_and(|b| b.is_mapped()) {
-                        w3.pop();
-                    }
-                });
-            });
-        });
-    }
-    body.append(&delete);
-    body.upcast()
 }
 
 fn set_password(win: &Window, id: &str, name: &str) {

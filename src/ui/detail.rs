@@ -997,6 +997,13 @@ pub fn episode_row(win: &Window, c: &Client, ep: &Item) -> gtk::Widget {
 
 fn track_list(win: &Window, c: &Client, d: &Detail, body: &gtk::Box, reload: Rc<dyn Fn()>) {
     let is_playlist = d.item.kind() == "Playlist";
+    // (A playlist's rows have pictures: only those near what shows are loaded.)
+    let list = gtk::Box::new(gtk::Orientation::Vertical, body.spacing());
+    body.append(&list);
+    let body = &list;
+    if is_playlist {
+        images::load_near(body);
+    }
     let audio: Vec<Item> = d.children.iter().filter(|t| t.media_type.as_deref() == Some("Audio")).cloned().collect();
     let discs: std::collections::HashSet<i32> = d.children.iter().filter_map(|t| t.parent_index_number).collect();
     let multi_disc = discs.len() > 1;
@@ -1013,7 +1020,7 @@ fn track_list(win: &Window, c: &Client, d: &Detail, body: &gtk::Box, reload: Rc<
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         row.add_css_class("track-row");
         if is_playlist {
-            row.append(&images::art(c.primary_image(track, 120).as_deref(), 44, 44, None, "track-thumb"));
+            row.append(&images::deferring(|| images::art(c.primary_image(track, 120).as_deref(), 44, 44, None, "track-thumb")));
         } else {
             let n = gtk::Label::builder().label(format!("{:02}", track.index_number.unwrap_or(i as i32 + 1))).css_classes(["mono", "dim-label"]).width_chars(3).xalign(0.0).build();
             if is_playing {

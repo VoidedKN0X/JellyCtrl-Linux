@@ -311,18 +311,17 @@ fn load_user_config(win: &Window, g: &Group) {
     rt::spawn_local(async move {
         let c2 = client.clone();
         let Ok(me) = rt::run(async move { c2.current_user_raw().await }).await else { return };
-        let cfg = Rc::new(RefCell::new(me.get("Configuration").cloned().filter(Value::is_object).unwrap_or_else(|| serde_json::json!({}))));
+        // Without it there is nothing to show, and nothing that could be saved.
+        let Some(cfg) = me.get("Configuration").cloned().filter(Value::is_object) else { return };
         let save: Rc<dyn Fn(&str, Value)> = {
-            let (cfg, win, client) = (cfg.clone(), win.clone(), client.clone());
+            let (win, client) = (win.clone(), client.clone());
             Rc::new(move |key: &str, v: Value| {
-                cfg.borrow_mut()[key] = v;
-                let body = cfg.borrow().clone();
-                let c = client.clone();
-                widgets::spawn(&win, async move { c.update_user_configuration(&body).await }, |_| {});
+                let (c, key) = (client.clone(), key.to_string());
+                widgets::spawn(&win, async move { c.change_user_setting(&key, v).await }, |_| {});
             })
         };
-        let text = |k: &str| cfg.borrow().get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let flag = |k: &str, d: bool| cfg.borrow().get(k).and_then(|v| v.as_bool()).unwrap_or(d);
+        let text = |k: &str| cfg.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let flag = |k: &str, d: bool| cfg.get(k).and_then(|v| v.as_bool()).unwrap_or(d);
         let mut langs: Vec<(String, String)> = vec![(String::new(), t("Whatever the file uses").into())];
         langs.extend(LANGS.iter().map(|(c, n)| (c.to_string(), n.to_string())));
         let with_current = |cur: String| {

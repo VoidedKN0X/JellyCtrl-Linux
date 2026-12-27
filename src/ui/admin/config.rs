@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Server settings (AdminConfigScreen): System/Configuration ("" = General) or a named section
-//! (encoding, network, metadata, livetv, branding), edited field by field and saved whole, so
-//! nothing this app doesn't show is lost.
+//! (encoding, network, metadata, livetv, branding), edited field by field. Saving puts the
+//! changed fields into what the server has then, so nothing else is lost.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -12,13 +12,14 @@ use serde_json::Value;
 use serde_json::json;
 
 use super::{client, json_fields_editor, loader, page, run};
+use crate::api::admin::{merged, saving};
 use crate::i18n::t;
 use crate::ui::widgets;
 use crate::ui::window::Window;
 
 pub fn open(win: &Window, section: &'static str, title: &str) {
     let save = gtk::Button::builder().icon_name("document-save-symbolic").tooltip_text(t("Save")).css_classes(["flat"]).sensitive(false).build();
-    let edited: Rc<RefCell<Option<Rc<RefCell<Value>>>>> = Rc::new(RefCell::new(None));
+    let edited: Rc<RefCell<Option<(Value, Rc<RefCell<Value>>)>>> = Rc::new(RefCell::new(None));
     let (s2, e2) = (save.clone(), edited.clone());
     let (stack, reload) = loader(
         move || async move {
@@ -26,8 +27,8 @@ pub fn open(win: &Window, section: &'static str, title: &str) {
             if section.is_empty() { c.server_config().await } else { c.named_config(section).await }
         },
         move |cfg, _| {
-            let obj = Rc::new(RefCell::new(cfg));
-            e2.replace(Some(obj.clone()));
+            let obj = Rc::new(RefCell::new(cfg.clone()));
+            e2.replace(Some((cfg, obj.clone())));
             s2.set_sensitive(false);
             editor(obj, &s2)
         },
@@ -36,11 +37,20 @@ pub fn open(win: &Window, section: &'static str, title: &str) {
     header.pack_end(&save);
     let w = win.clone();
     save.connect_clicked(move |b| {
-        let Some(obj) = edited.borrow().clone() else { return };
+        let Some((shown, obj)) = edited.borrow().clone() else { return };
         let Ok(c) = client() else { return };
         let cfg = obj.borrow().clone();
         let (r, b) = (reload.clone(), b.clone());
-        run(&w, async move { if section.is_empty() { c.save_server_config(&cfg).await } else { c.save_named_config(section, &cfg).await } }, Some(t("Saved")), move || {
+        let save = async move {
+            let _turn = saving().await;
+            // Only what was changed here goes into the settings as they are now.
+            if section.is_empty() {
+                c.save_server_config(&merged(&shown, &cfg, &c.server_config().await?)?).await
+            } else {
+                c.save_named_config(section, &merged(&shown, &cfg, &c.named_config(section).await?)?).await
+            }
+        };
+        run(&w, save, Some(t("Saved")), move || {
             b.set_sensitive(false);
             r();
         });

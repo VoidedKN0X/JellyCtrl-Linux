@@ -118,6 +118,14 @@ impl Client {
         self.get("Users/Me", &Q::new()).await
     }
 
+    /// Changes one of your own settings in the configuration as the server has it now.
+    pub async fn change_user_setting(&self, key: &str, value: Value) -> Result<()> {
+        let _turn = super::admin::saving().await;
+        let me = self.current_user_raw().await?;
+        let config = me.get("Configuration").filter(|c| c.is_object()).ok_or_else(super::admin::incomplete)?;
+        self.update_user_configuration(&super::admin::with(config, key, value)).await
+    }
+
     pub async fn update_user_configuration(&self, config: &Value) -> Result<()> {
         self.post_unit("Users/Configuration", &Q::new().s("userId", self.user()?), Some(config)).await
     }

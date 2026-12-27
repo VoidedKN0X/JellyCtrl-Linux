@@ -229,8 +229,9 @@ fn recordings(win: &Window) -> gtk::Widget {
             let flow = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).column_spacing(14).row_spacing(20).min_children_per_line(1).max_children_per_line(4).margin_start(GUTTER).margin_end(GUTTER).margin_top(8).margin_bottom(24).valign(gtk::Align::Start).build();
             for r in &recs {
                 let (w2, it) = (w.clone(), r.clone());
-                flow.append(&cards::poster_card(&w, &client, r, 160, true, None, Some(Rc::new(move || crate::ui::actions::sheet(&w2, &it)))));
+                flow.append(&images::deferring(|| cards::poster_card(&w, &client, r, 160, true, None, Some(Rc::new(move || crate::ui::actions::sheet(&w2, &it))))));
             }
+            images::load_near(&flow);
             gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&flow).build().upcast()
         },
     );
