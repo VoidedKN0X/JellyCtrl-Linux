@@ -349,7 +349,7 @@ pub fn open(win: &Window) {
     stack.add_named(&widgets::scroll(&col), Some("list"));
     stack.add_named(&widgets::empty("folder-download-symbolic", t("Nothing downloaded"), Some(t("Download a film, an episode, a whole season or an album to watch it without a connection."))), Some("empty"));
     stack.add_named(&unreadable_view(win), Some("unreadable"));
-    type Sig = Vec<(String, Status, i64, usize)>;
+    type Sig = Vec<(String, Status, i64, usize, bool)>;
     let last: Rc<RefCell<Sig>> = Rc::new(RefCell::new(vec![]));
     let fill = {
         let (win, stack, list, used, last) = (win.clone(), stack.clone(), list.clone(), used.clone(), last.clone());
@@ -384,17 +384,29 @@ pub fn open(win: &Window) {
                 let it = e.item();
                 (e.status == Status::Done, e.series_name.clone().unwrap_or_else(|| e.name.clone()).to_lowercase(), it.parent_index_number.unwrap_or(0), it.index_number.unwrap_or(0))
             });
-            let sig: Sig = entries.iter().map(|e| (e.item_id.clone(), e.status, e.downloaded_bytes, e.subtitles.len())).collect();
+            let wifi_only = prefs::load().download_wifi_only;
+            let sig: Sig = entries.iter().map(|e| (e.item_id.clone(), e.status, e.downloaded_bytes, e.subtitles.len(), wifi_only)).collect();
             if *last.borrow() == sig && list.first_child().is_some() {
                 stack.set_visible_child_name("list");
                 return;
             }
-            last.replace(sig);
-            let wifi_only = prefs::load().download_wifi_only;
+            let old = last.replace(sig.clone());
             // The button that was tapped goes with its row, the focus moves to the first row, and the list would follow it to
             // the top: the next tap in the same place would be for another film. (Until a key is pressed.)
             if let Some(v) = list.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>() {
                 v.set_scroll_to_focus(false);
+            }
+            // Only what changed is built anew while the same titles are listed: a button that was just put there gets no tap
+            // before the next picture is drawn, and one download would do that to every row each second.
+            if list.first_child().is_some() && old.iter().map(|x| &x.0).eq(sig.iter().map(|x| &x.0)) {
+                for (i, e) in entries.iter().enumerate().filter(|(i, _)| old[*i] != sig[*i]) {
+                    if let Some(r) = list.row_at_index(i as i32) {
+                        list.remove(&r);
+                    }
+                    list.insert(&row(&win, e, wifi_only), i as i32);
+                }
+                stack.set_visible_child_name("list");
+                return;
             }
             list.remove_all();
             for e in &entries {
