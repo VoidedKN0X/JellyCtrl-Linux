@@ -4,6 +4,22 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.24 (2026-12-27)
+
+- When Jellyfin refuses your sign-in, the app no longer sends the same sign-in again and again by itself. The page says so, and it is sent again after "Retry", a new sign-in or when you open the app again. A page of a Wi-Fi network or a proxy in between doesn't count as a refusal: then it just goes on trying.
+- Films you watch without a connection: when you watched further on another device meanwhile, that newer place stays. A song you heard to its end counts as heard, also when you play it again later. A film paused here doesn't replace what you watched elsewhere after that.
+- "Repeat one" ends when you start another album, playlist or song. For another song from the same list it stays on.
+- A setting that can't be saved, for example because the storage is full, is said instead of being lost without a word.
+- Pages and buttons no longer run off the screen with very large text in German and French, and longer descriptions aren't cut off after a few lines.
+- The dots of a long PIN stay on the screen.
+- A screen reader reads the delete key of the PIN pad by its name.
+- The corners of a long message no longer cut into its words.
+- Files you save are written whole: when that fails, the file from before stays. (Found by reading the code.)
+
+Security: stricter checks when you change the PIN, turn on the fingerprint or turn off the app lock. The PIN page opened from Settings has a back button. What other apps ask JellyCtrl to open waits until it is unlocked.
+
+Tried on a Fairphone 6 with a made-up server and a stand-in fingerprint reader, with the update from 1.0.23; the PIN, the sign-in and the settings stay. Films without a connection, an item the server can't answer for, music, Dutch, and the names for a screen reader on a PC with the phone's system. Not tried with a real server or a real finger.
+
 ## v1.0.23 (2026-12-26)
 
 Films with a separate subtitle file: if the server took long to send the file, the picture stayed black until it came, with every subtitle format (seen in 1.0.22). JellyCtrl waits 8 seconds at most now. A file that is missing, late or damaged no longer holds the film up: it plays without subtitles, and JellyCtrl says so. Choose them again to try once more.

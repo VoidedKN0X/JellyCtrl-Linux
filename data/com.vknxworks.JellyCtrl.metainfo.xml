@@ -97,6 +97,9 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.24" date="2026-12-27">
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.24</url>
+    </release>
     <release version="1.0.23" date="2026-12-26">
       <description>
         <p>Films with a separate subtitle file: if the server took long to send the file, the picture stayed black until it came, with every subtitle format (seen in 1.0.22). JellyCtrl waits 8 seconds at most now. A file that is missing, late or damaged no longer holds the film up: it plays without subtitles, and JellyCtrl says so. Choose them again to try once more.</p>
