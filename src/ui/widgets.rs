@@ -30,6 +30,60 @@ pub fn page(title: &str, content: &impl IsA<gtk::Widget>) -> (adw::NavigationPag
     (adw::NavigationPage::builder().title(if title.is_empty() { "JellyCtrl" } else { title }).child(&tv).build(), header)
 }
 
+/// Around the title of a top bar. The bar asks how wide the title must be at the bar's height; the answer was the whole
+/// second line, so that a wide title lay under the button at the other end. Here it only hears what fits beside it.
+mod title_slot {
+    use gtk::glib;
+    use gtk::prelude::*;
+    use gtk::subclass::prelude::*;
+
+    #[derive(Default)]
+    pub struct Imp;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Imp {
+        const NAME: &'static str = "CtrlTitleSlot";
+        type Type = Slot;
+        type ParentType = gtk::Widget;
+    }
+
+    impl ObjectImpl for Imp {
+        fn dispose(&self) {
+            while let Some(c) = self.obj().first_child() {
+                c.unparent();
+            }
+        }
+    }
+
+    impl WidgetImpl for Imp {
+        fn request_mode(&self) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(&self, o: gtk::Orientation, size: i32) -> (i32, i32, i32, i32) {
+            let Some(l) = self.obj().first_child().filter(|l| l.should_layout()) else { return (0, 0, -1, -1) };
+            let (min, natural, ..) = l.measure(o, if o == gtk::Orientation::Horizontal { -1 } else { size });
+            (min, natural, -1, -1)
+        }
+
+        fn size_allocate(&self, width: i32, height: i32, _: i32) {
+            if let Some(l) = self.obj().first_child().filter(|l| l.should_layout()) {
+                l.allocate(width, height, -1, None);
+            }
+        }
+    }
+
+    glib::wrapper! {
+        pub struct Slot(ObjectSubclass<Imp>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+    }
+
+    impl Default for Slot {
+        fn default() -> Self {
+            glib::Object::new()
+        }
+    }
+}
+
 /// The top bar of a pushed screen (CtrlSubTopBar): a 44 square back button with a thin edge, then
 /// the title in bold on the left; actions go on the right (pack_end). The back button hides on the
 /// first page (nothing to go back to).
@@ -39,7 +93,10 @@ pub fn back_bar(title: &str) -> adw::HeaderBar {
     let back = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(t("Back")).css_classes(["square-button"]).valign(gtk::Align::Center).action_name("navigation.pop").build();
     hb.pack_start(&back);
     if !title.is_empty() {
-        hb.pack_start(&gtk::Label::builder().label(title).xalign(0.0).max_width_chars(26 * 98304 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304)).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-title"]).valign(gtk::Align::Center).build());
+        let tl = gtk::Label::builder().label(title).xalign(0.0).max_width_chars(26 * 98304 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304)).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-title"]).valign(gtk::Align::Center).build();
+        let holder = title_slot::Slot::default();
+        tl.set_parent(&holder);
+        hb.pack_start(&holder);
     }
     hb.connect_map(move |hb| {
         let page = hb.ancestor(adw::NavigationPage::static_type()).and_downcast::<adw::NavigationPage>();

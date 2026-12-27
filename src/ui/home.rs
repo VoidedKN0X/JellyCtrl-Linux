@@ -23,6 +23,9 @@ pub fn avatar_button(win: &Window) -> gtk::Widget {
                 }
                 None => b.set_icon_name("avatar-default-symbolic"),
             }
+            // (Its text, the initial, is its name otherwise.)
+            b.reset_relation(gtk::AccessibleRelation::LabelledBy);
+            b.update_property(&[gtk::accessible::Property::Label(t("You"))]);
         }
     };
     fill();
