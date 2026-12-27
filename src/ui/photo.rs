@@ -134,9 +134,13 @@ pub fn open(win: &Window, parent_id: &str, start_id: &str) {
         st.set_visible_child_name("photos");
         if start_i > 0 {
             let c2 = carousel.clone();
-            gtk::glib::idle_add_local_once(move || {
-                let child = c2.nth_page(start_i as u32);
-                c2.scroll_to(&child, false);
+            // Once the carousel has its size: before that it can stay on the first.
+            carousel.add_tick_callback(move |_, _| {
+                if c2.width() == 0 {
+                    return gtk::glib::ControlFlow::Continue;
+                }
+                c2.scroll_to(&c2.nth_page(start_i as u32), false);
+                gtk::glib::ControlFlow::Break
             });
         }
         let _ = w;
