@@ -94,6 +94,7 @@ pub(crate) fn with_fab(content: &impl IsA<gtk::Widget>, label: &str, icon: &str,
     o.set_child(Some(content));
     let b = gtk::Button::builder().css_classes(["admin-fab"]).halign(gtk::Align::End).valign(gtk::Align::End).margin_end(18).margin_bottom(18).build();
     b.set_child(Some(&adw::ButtonContent::builder().icon_name(icon).label(label).build()));
+    crate::ui::fit::button(&b);
     b.connect_clicked(move |_| on());
     o.add_overlay(&b);
     o
@@ -305,11 +306,13 @@ pub fn open(win: &Window) {
 }
 
 fn round_action(icon: &str, label: &str, on: impl Fn() + 'static) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    // (Beside its button when the text is so large that three don't fit beside each other.)
+    let large = widgets::large_text();
+    let b = if large { gtk::Box::new(gtk::Orientation::Horizontal, 12) } else { gtk::Box::new(gtk::Orientation::Vertical, 6) };
     let btn = gtk::Button::builder().icon_name(icon).tooltip_text(label).css_classes(["circular", "admin-round"]).halign(gtk::Align::Center).build();
     btn.connect_clicked(move |_| on());
     b.append(&btn);
-    b.append(&gtk::Label::builder().label(label).css_classes(["caption"]).justify(gtk::Justification::Center).wrap(true).max_width_chars(12).build());
+    b.append(&gtk::Label::builder().label(label).css_classes(["caption"]).justify(if large { gtk::Justification::Left } else { gtk::Justification::Center }).wrap(true).max_width_chars(if large { 20 } else { 12 }).build());
     b.set_hexpand(true);
     b
 }
@@ -334,7 +337,7 @@ pub(super) fn dashboard(win: &Window, d: Dash, reload: Reload) -> gtk::Widget {
     if d.info.has_update_available {
         head.append(&widgets::text(t("A Jellyfin update is available"), &["accent-text"]));
     }
-    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let actions = gtk::Box::new(if widgets::large_text() { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, 8);
     actions.set_margin_top(12);
     {
         let w = win.clone();

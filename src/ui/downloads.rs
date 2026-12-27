@@ -142,7 +142,7 @@ pub fn download_action(win: &Window, item: &Item) {
 /// The Download button for an item's page (a round button with a caption): shows the item's
 /// download state and updates itself. Hidden for items that can't be downloaded.
 pub fn download_button(win: &Window, item: &Item) -> gtk::Widget {
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let col = if crate::ui::widgets::large_text() { gtk::Box::new(gtk::Orientation::Horizontal, 12) } else { gtk::Box::new(gtk::Orientation::Vertical, 6) };
     col.add_css_class("round-action");
     col.set_visible(downloadable(item));
     let b = gtk::Button::builder().css_classes(["circular", "round-action-button"]).halign(gtk::Align::Center).build();

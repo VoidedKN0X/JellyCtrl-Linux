@@ -209,7 +209,7 @@ pub fn quick_connect(win: &Window) {
         },
         &["error-text"],
     ));
-    let entry = gtk::Entry::builder().placeholder_text("000000").input_purpose(gtk::InputPurpose::Digits).max_length(6).xalign(0.5).css_classes(["qc-code"]).build();
+    let entry = gtk::Entry::builder().placeholder_text("000000").input_purpose(gtk::InputPurpose::Digits).max_length(6).xalign(0.5).css_classes(if widgets::large_text() { vec!["qc-code", "large"] } else { vec!["qc-code"] }).build();
     body.append(&entry);
     let approve = widgets::cta(t("Approve"), None, |_| {});
     approve.set_sensitive(false);

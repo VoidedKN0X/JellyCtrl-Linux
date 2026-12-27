@@ -68,7 +68,7 @@ pub fn poster_card(win: &Window, client: &Client, item: &Item, width: i32, lands
     col.set_size_request(width, -1);
     col.append(&artwork(client, item, width, landscape));
     let title = if landscape && item.kind() == "Episode" { item.series_name.clone().unwrap_or_else(|| item.name().into()) } else { fmt::card_title(item) };
-    col.append(&gtk::Label::builder().label(&title).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).css_classes(["card-title"]).build());
+    col.append(&gtk::Label::builder().label(&title).xalign(0.0).wrap(crate::ui::widgets::large_text()).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if crate::ui::widgets::large_text() { 2 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).css_classes(["card-title"]).build());
     let sub = subtitle.or_else(|| {
         if landscape {
             let parts: Vec<String> = [fmt::episode_code(item), fmt::time_left(item)].into_iter().flatten().collect();
@@ -92,8 +92,9 @@ pub fn poster_card(win: &Window, client: &Client, item: &Item, width: i32, lands
 
 /// A row heading; with `on_more` the whole heading opens the full list ("SEE ALL").
 pub fn section_header(title: &str, on_more: Option<Rc<dyn Fn()>>) -> gtk::Widget {
-    let row = gtk::Box::builder().spacing(12).margin_start(GUTTER).margin_end(GUTTER).margin_top(22).margin_bottom(10).build();
-    row.append(&gtk::Label::builder().label(title).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["section-title"]).build());
+    let large = crate::ui::widgets::large_text();
+    let row = gtk::Box::builder().orientation(if large { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }).spacing(if large { 2 } else { 12 }).margin_start(GUTTER).margin_end(GUTTER).margin_top(22).margin_bottom(10).build();
+    row.append(&gtk::Label::builder().label(title).xalign(0.0).hexpand(true).wrap(large).lines(if large { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["section-title"]).build());
     match on_more {
         Some(f) => {
             row.append(&crate::ui::widgets::label(t("See all")));
@@ -151,6 +152,8 @@ pub fn item_row(
         let card = if n < 6 { poster_card(win, client, it, width, landscape, sub, long) } else { images::deferring(|| poster_card(win, client, it, width, landscape, sub, long)) };
         strip.append(&card);
     }
+    // (A title of two lines in large text was cut a little at the bottom.)
+    strip.set_margin_bottom(if crate::ui::widgets::large_text() { 8 } else { 0 });
     let sc = gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&strip).build();
     {
         let strip = strip.downgrade();

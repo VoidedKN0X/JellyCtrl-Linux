@@ -240,7 +240,7 @@ pub fn open_now_playing(win: &Window) {
         controls.append(b);
     }
     body.append(&controls);
-    let panels = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let panels = gtk::Box::new(if widgets::large_text() { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, 10);
     panels.set_halign(gtk::Align::Center);
     panels.set_margin_top(24);
     let lyr = gtk::Button::builder().css_classes(["panel-button"]).build();
@@ -436,7 +436,7 @@ fn queue_sheet(win: &Window) {
                 let texts = gtk::Box::new(gtk::Orientation::Vertical, 2);
                 texts.set_hexpand(true);
                 texts.set_valign(gtk::Align::Center);
-                let tl = gtk::Label::builder().label(e.title()).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
+                let tl = gtk::Label::builder().label(e.title()).xalign(0.0).wrap(widgets::large_text()).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).build();
                 if current {
                     tl.add_css_class("accent-text");
                 }

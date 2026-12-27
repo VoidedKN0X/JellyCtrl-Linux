@@ -40,6 +40,10 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 .ctrl-tab { min-width: 48px; min-height: 48px; padding: 0 14px; margin: 6px 0; border-radius: 999px; background: transparent; color: var(--ctrl-muted); box-shadow: none; transition: background 200ms, color 200ms; }
 .ctrl-tab.selected { background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); padding: 0 18px; }
 .ctrl-tab-label { font-weight: 600; font-size: 10.5pt; }
+/* Large text: the room goes to the name of the tab. */
+.ctrl-tabbar.large { margin: 0 8px 12px 8px; }
+.ctrl-tabbar.large .ctrl-tab { min-width: 40px; padding: 0; }
+.ctrl-tabbar.large .ctrl-tab.selected { padding: 0 12px; }
 
 /* Sub screen top bars (CtrlSubTopBar): a 44 square back button with a thin edge, the title on the left
    (headlineSmall: 24, bold, tight). */
@@ -224,6 +228,7 @@ button.round-action-button.active { background: var(--accent-bg-color); color: v
 /* The Quick Connect code (ServerSetupFlow.kt): monospace 48, semibold, spaced. */
 .big-number.accent-text { font-family: monospace; font-size: 36pt; font-weight: 600; letter-spacing: 4px; }
 entry.qc-code { font-family: monospace; font-size: 2.2em; letter-spacing: 0.3em; min-height: 64px; }
+entry.qc-code.large { font-size: 1.5em; letter-spacing: 0.15em; }
 .download-poster { border-radius: 10px; }
 /* player: always dark, content first (PlayerScreen.kt) */
 .player-root { background: #000000; color: #FFFFFF; }

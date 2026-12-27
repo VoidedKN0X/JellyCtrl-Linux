@@ -315,7 +315,7 @@ fn featured(win: &Window, client: &Client, items: &[Item]) -> gtk::Widget {
         if !meta.is_empty() {
             info.append(&gtk::Label::builder().label(meta.join("  ·  ")).xalign(0.0).wrap(true).css_classes(["mono", "dim-label"]).build());
         }
-        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let buttons = gtk::Box::new(if widgets::large_text() { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, 10);
         let (w, it) = (win.clone(), item.clone());
         buttons.append(&widgets::cta(t("Play"), Some("media-playback-start-symbolic"), move |_| crate::ui::nav::play(&w, &it, false)));
         let details = gtk::Button::builder().css_classes(["secondary-button"]).build();

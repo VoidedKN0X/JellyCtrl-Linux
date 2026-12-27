@@ -498,13 +498,15 @@ fn person_header(c: &Client, item: &Item) -> gtk::Widget {
 
 /// A round button with a label under it (RoundAction).
 fn round_action(icon: &str, label: &str, active: bool, on: impl Fn(&gtk::Button) + 'static) -> (gtk::Box, gtk::Button, gtk::Label) {
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    // (The label beside the button when the text is so large that the names don't fit beside each other.)
+    let large = widgets::large_text();
+    let col = if large { gtk::Box::new(gtk::Orientation::Horizontal, 12) } else { gtk::Box::new(gtk::Orientation::Vertical, 6) };
     let b = gtk::Button::builder().icon_name(icon).tooltip_text(label).css_classes(["round-action"]).halign(gtk::Align::Center).build();
     if active {
         b.add_css_class("active");
     }
     b.connect_clicked(on);
-    let l = gtk::Label::builder().label(label).css_classes(["caption", "dim-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(10).build();
+    let l = gtk::Label::builder().label(label).css_classes(["caption", "dim-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(if large { gtk::Justification::Left } else { gtk::Justification::Center }).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(if large { 22 } else { 10 }).build();
     col.append(&b);
     col.append(&l);
     col.set_hexpand(true);
@@ -585,7 +587,7 @@ fn actions_block(win: &Window, c: &Client, d: &Detail, reload: Rc<dyn Fn()>) -> 
 
     // Watched, favourite, download, trailer, more. (Not all as wide as the longest name: at large text
     // "Herunterladen" made the page wider than the screen.)
-    let row = gtk::Box::builder().spacing(4).build();
+    let row = gtk::Box::builder().orientation(if widgets::large_text() { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }).spacing(4).build();
     if item.kind() != "Person" {
         let played = Rc::new(Cell::new(item.played()));
         let (w, it, pl) = (win.clone(), item.clone(), played.clone());
@@ -627,7 +629,7 @@ fn actions_block(win: &Window, c: &Client, d: &Detail, reload: Rc<dyn Fn()>) -> 
     if (is_video && item.can_download) || matches!(item.kind(), "Season" | "Series" | "MusicAlbum") {
         let dl = crate::ui::downloads::download_button(win, &item);
         dl.set_hexpand(true);
-        dl.set_halign(gtk::Align::Center);
+        dl.set_halign(if widgets::large_text() { gtk::Align::Start } else { gtk::Align::Center });
         row.append(&dl);
     }
     if let Some(url) = item.remote_trailers.first().and_then(|t| t.url.clone()) {
@@ -653,8 +655,8 @@ fn actions_block(win: &Window, c: &Client, d: &Detail, reload: Rc<dyn Fn()>) -> 
         r.append(&gtk::Image::builder().icon_name("media-view-subtitles-symbolic").css_classes(["dim-label"]).build());
         let texts = gtk::Box::new(gtk::Orientation::Vertical, 2);
         texts.set_hexpand(true);
-        let a_l = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
-        let s_l = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build();
+        let a_l = gtk::Label::builder().xalign(0.0).wrap(widgets::large_text()).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        let s_l = gtk::Label::builder().xalign(0.0).wrap(widgets::large_text()).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build();
         texts.append(&a_l);
         texts.append(&s_l);
         r.append(&texts);
@@ -962,7 +964,7 @@ pub fn episode_row(win: &Window, c: &Client, ep: &Item) -> gtk::Widget {
     if let Some(n) = ep.index_number {
         top.append(&gtk::Label::builder().label(format!("{n:02}")).css_classes(["mono", "dim-label"]).valign(gtk::Align::Start).build());
     }
-    top.append(&gtk::Label::builder().label(ep.name()).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["episode-title"]).build());
+    top.append(&gtk::Label::builder().label(ep.name()).xalign(0.0).wrap(true).lines(if widgets::large_text() { 4 } else { 2 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["episode-title"]).build());
     if ep.played() {
         let dot = widgets::dot("on");
         dot.set_tooltip_text(Some(t("Watched")));
@@ -974,7 +976,7 @@ pub fn episode_row(win: &Window, c: &Client, ep: &Item) -> gtk::Widget {
         col.append(&gtk::Label::builder().label(meta.join(" · ").to_uppercase()).xalign(0.0).wrap(true).css_classes(["card-subtitle"]).build());
     }
     if let Some(o) = &ep.overview {
-        col.append(&gtk::Label::builder().label(strip_html(o)).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build());
+        col.append(&gtk::Label::builder().label(strip_html(o)).xalign(0.0).wrap(true).lines(if widgets::large_text() { 4 } else { 2 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build());
     }
     row.append(&col);
     let b = gtk::Button::builder().child(&row).css_classes(["flat", "list-button"]).build();
@@ -1022,7 +1024,7 @@ fn track_list(win: &Window, c: &Client, d: &Detail, body: &gtk::Box, reload: Rc<
         let texts = gtk::Box::new(gtk::Orientation::Vertical, 2);
         texts.set_hexpand(true);
         texts.set_valign(gtk::Align::Center);
-        let name = gtk::Label::builder().label(track.name()).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["episode-title"]).build();
+        let name = gtk::Label::builder().label(track.name()).xalign(0.0).wrap(widgets::large_text()).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["episode-title"]).build();
         if is_playing {
             name.add_css_class("accent-text");
         }
@@ -1117,12 +1119,12 @@ fn people_row(win: &Window, c: &Client, title: &str, people: &[BaseItemPerson]) 
             continue;
         }
         let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        v.set_size_request(88, -1);
+        v.set_size_request(if widgets::large_text() { 140 } else { 88 }, -1); // (A name broke off within a word.)
         let url = p.primary_image_tag.as_deref().map(|tag| c.image_url(&p.id, "Primary", Some(tag), Some(200), None));
         let art = images::art(url.as_deref(), 80, 80, Some(&fmt::initials(p.name.as_deref().unwrap_or(""))), "person-art");
         art.set_halign(gtk::Align::Center);
         v.append(&art);
-        v.append(&gtk::Label::builder().label(p.name.as_deref().unwrap_or("")).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).max_width_chars(10).css_classes(["caption-heading"]).margin_top(8).build());
+        v.append(&gtk::Label::builder().label(p.name.as_deref().unwrap_or("")).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if widgets::large_text() { 4 } else { 2 }).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).max_width_chars(10).css_classes(["caption-heading"]).margin_top(8).build());
         if let Some(role) = p.role.clone().filter(|r| !r.trim().is_empty()).or(p.kind.clone()) {
             v.append(&gtk::Label::builder().label(&role).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(10).css_classes(["caption", "dim-label"]).build());
         }
@@ -1145,6 +1147,10 @@ fn media_info(src: &MediaSourceInfo) -> gtk::Widget {
     let toggle = gtk::Button::builder().css_classes(["flat", "section-button"]).halign(gtk::Align::Start).build();
     let tl = widgets::label(t("Show file details"));
     tl.add_css_class("accent-text");
+    if widgets::large_text() {
+        tl.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        tl.set_wrap(true);
+    }
     toggle.set_child(Some(&tl));
     let rev = gtk::Revealer::new();
     let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
