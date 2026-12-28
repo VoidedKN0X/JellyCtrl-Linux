@@ -254,6 +254,7 @@ fn rights(body: &gtk::Box, policy: &Rc<RefCell<Value>>, libs: Vec<VirtualFolderI
 
 fn set_password(win: &Window, id: &str, name: &str) {
     let d = adw::AlertDialog::new(Some(t("Set password")), None);
+    d.connect_map(|d| crate::ui::widgets::whole_buttons(d.upcast_ref()));
     let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let pw = gtk::PasswordEntry::builder().placeholder_text(t("New password (blank removes it)")).show_peek_icon(true).build();
     let warn = widgets::text(&if name.is_empty() { t("With no password, anyone who can reach the server can sign in as this user.").to_string() } else { f("With no password, anyone who can reach the server can sign in as {a0}.", &[("a0", &name)]) }, &["error-text", "caption"]);

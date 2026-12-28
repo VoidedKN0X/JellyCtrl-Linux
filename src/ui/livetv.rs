@@ -115,6 +115,7 @@ fn record_dialog(win: &Window, p: &Item, reload: Rc<dyn Fn()>) {
         _ => when,
     };
     let d = adw::AlertDialog::new(Some(p.name()), Some(&body));
+    d.connect_map(|d| crate::ui::widgets::whole_buttons(d.upcast_ref()));
     d.add_response("close", t("Close"));
     let recording = p.timer_id.clone();
     d.add_response("ok", if recording.is_some() { t("Cancel recording") } else { t("Record") });
