@@ -4,6 +4,10 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.27 (2026-12-28)
+
+**Fixed: a long description stays whole while you edit it.** On the page "Edit metadata" its end could be cut off after turning the phone. The button on the player's error page can be read in the light look too. "No libraries yet" shows its whole text when the phone is on its side. In large text the answers of a question and long lines are whole. The app lock's PIN is kept more carefully: when the phone's storage is full or its keyring doesn't take a new PIN, JellyCtrl says so and your old PIN keeps working, and your PIN and sign-in stay when the phone's keyring service, gnome-keyring, is replaced by its successor oo7. A rare case in which the app wouldn't have opened is gone; it was found in another Ctrl app and never seen in JellyCtrl. Tested on a PC with the phone's system and a made-up server: all of this, a full storage, "Forgot PIN?" and 100 starts in a row. On a Fairphone 6: the update from 1.0.26 with a PIN. Not tried: a real Jellyfin server, a real finger, and turning the phone itself.
+
 ## v1.0.26 (2026-12-27)
 
 Opening a photo from a large folder could use up the phone's memory and end the app: it opened every photo of the folder at full size. Now only the photo you look at and the ones beside it are opened. (Tried with a made-up folder of 300 photos on a Fairphone 6 and on a PC with the phone's system.)
