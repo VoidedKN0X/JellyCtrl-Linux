@@ -106,6 +106,7 @@ pub(super) fn form(win: &Window, id: &str, raw: Value) -> gtk::Widget {
             row.set_margin_bottom(8);
             row.append(&gtk::Label::builder().label(humanize_key("Overview")).xalign(0.0).margin_start(12).css_classes(["caption", "dim-label"]).build());
             overview.set_size_request(-1, 120);
+            widgets::follows_width(&overview);
             row.append(&overview);
             g.add(&row);
         }

@@ -123,7 +123,7 @@ Download `JellyCtrl-Linux-<version>-aarch64-alpine.tar.gz` from the
 [latest release](https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/latest), then on the phone:
 
 ```sh
-sudo apk add gtk4.0 libadwaita gnome-keyring gst-plugins-good gst-plugins-bad gst-libav
+sudo apk add gtk4.0 libadwaita gnome-keyring gst-plugins-good gst-plugins-bad gst-libav gst-plugins-rs-gtk4
 tar xzf JellyCtrl-Linux-*-aarch64-alpine.tar.gz && cd JellyCtrl-Linux-*-aarch64-alpine
 sh install.sh
 ```

@@ -157,6 +157,8 @@ progressbar.ctrl-progress.hero-progress trough { background: color-mix(in srgb, 
 progressbar.ctrl-progress.hero-progress progress { background: var(--window-fg-color); }
 .hero-shade { background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--window-bg-color) 25%, transparent) 40%, color-mix(in srgb, var(--window-bg-color) 80%, transparent) 62%, color-mix(in srgb, var(--window-bg-color) 96%, transparent) 100%); border-radius: 28px; }
 button.secondary-button { min-height: 52px; border-radius: 999px; font-weight: 600; padding: 0 18px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); }
+/* On the black page of the player, also in the light look. */
+.player-error button.secondary-button { color: white; background: alpha(white, 0.14); border-color: alpha(white, 0.3); }
 .warning-card { border-color: var(--ctrl-warning); }
 button.user-pick { padding: 4px; border-radius: 14px; }
 button.avatar-button { padding: 0; }

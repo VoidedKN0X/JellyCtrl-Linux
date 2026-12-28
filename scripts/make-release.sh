@@ -12,8 +12,8 @@ cp data/com.vknxworks.JellyCtrl.desktop data/com.vknxworks.JellyCtrl.metainfo.xm
 cat > "$R/install.sh" <<'INST'
 #!/bin/sh
 # Installs JellyCtrl for the current user (no root). Run on the phone:  sh install.sh
-# Needs: gtk4.0 libadwaita gnome-keyring (gst-plugins-good, gst-plugins-bad and gst-libav for playback)
-#   sudo apk add gtk4.0 libadwaita gnome-keyring gst-plugins-good gst-plugins-bad gst-libav
+# Needs: gtk4.0 libadwaita gnome-keyring (gst-plugins-good, gst-plugins-bad, gst-libav and gst-plugins-rs-gtk4 for playback)
+#   sudo apk add gtk4.0 libadwaita gnome-keyring gst-plugins-good gst-plugins-bad gst-libav gst-plugins-rs-gtk4
 set -eu
 cd "$(dirname "$0")"
 mkdir -p ~/.local/bin ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
