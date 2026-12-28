@@ -213,7 +213,7 @@ fn content(win: &Window, client: &Client, d: HomeData) -> gtk::Widget {
         }
     }
     if sections.is_empty() {
-        body.append(&widgets::empty("folder-videos-symbolic", t("Every row is switched off"), Some(t("Pick what Home shows under your profile picture › Settings › Home screen."))));
+        body.append(&widgets::as_tall_as_text(widgets::empty("folder-videos-symbolic", t("Every row is switched off"), Some(t("Pick what Home shows under your profile picture › Settings › Home screen.")))));
     }
     pullable(&body)
 }

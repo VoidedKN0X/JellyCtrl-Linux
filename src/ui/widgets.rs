@@ -388,6 +388,14 @@ pub fn empty(icon: &str, title: &str, body: Option<&str>) -> adw::StatusPage {
     s
 }
 
+/// An [empty] for a page that scrolls: as tall as its text. By itself it would shrink to its icon when there is little height.
+pub fn as_tall_as_text(p: adw::StatusPage) -> adw::StatusPage {
+    if let Some(inner) = p.first_child().and_downcast::<gtk::ScrolledWindow>() {
+        inner.set_vscrollbar_policy(gtk::PolicyType::Never);
+    }
+    p
+}
+
 pub fn empty_with_button(icon: &str, title: &str, body: Option<&str>, button: &str, on: impl Fn() + 'static) -> adw::StatusPage {
     let s = empty(icon, title, body);
     let b = gtk::Button::builder().label(button).halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();

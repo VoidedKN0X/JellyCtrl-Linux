@@ -68,7 +68,7 @@ fn content(win: &Window, views: Vec<Item>) -> gtk::Widget {
     group.add(&widgets::nav_row(t("Downloads"), crate::ui::downloads::summary().as_deref(), Some("folder-download-symbolic"), move || crate::ui::downloads::open(&w)));
     body.append(&group.root);
     if views.is_empty() {
-        body.append(&widgets::empty("folder-videos-symbolic", t("No libraries yet"), Some(t("Libraries you have access to will show up here."))));
+        body.append(&widgets::as_tall_as_text(widgets::empty("folder-videos-symbolic", t("No libraries yet"), Some(t("Libraries you have access to will show up here.")))));
     }
     let tiles = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(1).max_children_per_line(3).column_spacing(14).row_spacing(14).homogeneous(true).build();
     tiles.set_margin_start(GUTTER);
