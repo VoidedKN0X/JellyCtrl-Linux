@@ -51,7 +51,7 @@ fn server_step(win: &Window, adding: bool) -> gtk::Widget {
     let address = adw::EntryRow::builder().title(t("Server address")).input_purpose(gtk::InputPurpose::Url).build();
     list.append(&address);
     body.append(&list);
-    let error = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["error-text"]).visible(false).build();
+    let error = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["error-text"]).visible(false).build();
     body.append(&error);
     let go = widgets::cta(t("Continue"), None, |_| {});
     go.set_sensitive(false);
@@ -265,7 +265,7 @@ fn login_page(win: &Window, adding: bool, url: String, info: PublicSystemInfo, u
         body.append(&gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).child(&strip).build());
     }
     body.append(&list);
-    let error = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["error-text"]).visible(false).build();
+    let error = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["error-text"]).visible(false).build();
     body.append(&error);
     let sign_in = widgets::cta(t("Sign in"), None, |_| {});
     body.append(&sign_in);

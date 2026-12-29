@@ -78,7 +78,7 @@ pub(super) fn list(win: &Window, libs: Vec<VirtualFolderInfo>, reload: Reload) -
         let names = gtk::Box::new(gtk::Orientation::Vertical, 2);
         names.set_hexpand(true);
         let name = lib.name.clone().unwrap_or_default();
-        names.append(&gtk::Label::builder().label(&name).xalign(0.0).wrap(true).css_classes(["heading"]).build());
+        names.append(&gtk::Label::builder().label(&name).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build());
         let kind = collection_types().into_iter().find(|(k, _)| Some(*k) == lib.collection_type.as_deref()).map(|(_, l)| l.to_string()).or(lib.collection_type.clone()).unwrap_or_else(|| t("Mixed").into());
         names.append(&gtk::Label::builder().label(&kind).xalign(0.0).css_classes(["caption", "dim-label"]).build());
         top.append(&names);
@@ -238,7 +238,7 @@ pub fn folder_picker(win: &Window, on_pick: impl Fn(String) + 'static) {
     body.append(&top);
     let spinner = adw::Spinner::builder().visible(false).halign(gtk::Align::Center).build();
     body.append(&spinner);
-    let error = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["error-text"]).visible(false).build();
+    let error = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["error-text"]).visible(false).build();
     body.append(&error);
     let entries = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&entries).build();

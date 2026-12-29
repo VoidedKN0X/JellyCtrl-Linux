@@ -229,7 +229,7 @@ pub fn logo(url: &str, name: &str, width: i32, height: i32, lines: i32) -> gtk::
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).halign(gtk::Align::Start).alternative_text(name).build();
     pic.set_size_request(width, height);
-    let title = gtk::Label::builder().label(name).xalign(0.0).wrap(true).lines(lines).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).visible(false).build();
+    let title = gtk::Label::builder().label(name).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(lines).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).visible(false).build();
     let weak = title.downgrade();
     pic.connect_css_classes_notify(move |p| {
         if p.has_css_class("art-failed") {

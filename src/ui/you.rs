@@ -132,7 +132,7 @@ pub fn open(win: &Window) {
     sub.set_margin_start(20);
     sub.set_margin_end(20);
     body.append(&sub);
-    for s in [f("JellyCtrl {a0} · VKNXWorks", &[("a0", &env!("CARGO_PKG_VERSION"))]).to_uppercase(), t("GOOGLE-FREE · TELEMETRY-FREE · AARCH64").to_string()] {
+    for s in [f("JellyCtrl {a0} · VKNXWorks", &[("a0", &env!("CARGO_PKG_VERSION"))]).to_uppercase(), t("GOOGLE-FREE · TELEMETRY-FREE · ARM64").to_string()] {
         body.append(&gtk::Label::builder().label(s).wrap(true).justify(gtk::Justification::Center).css_classes(["ctrl-label"]).margin_top(10).margin_start(20).margin_end(20).build());
     }
     let (page, _) = widgets::page(t("You"), &widgets::scroll(&body));
@@ -149,7 +149,7 @@ fn change_password(win: &Window) {
     list.append(&current);
     list.append(&new);
     list.append(&again);
-    let error = gtk::Label::builder().wrap(true).xalign(0.0).css_classes(["error-text"]).visible(false).margin_top(8).build();
+    let error = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["error-text"]).visible(false).margin_top(8).build();
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     b.append(&list);
     b.append(&error);

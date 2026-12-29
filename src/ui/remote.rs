@@ -116,7 +116,7 @@ pub fn session_card(win: &Window, s: &SessionInfo, client: &Client, show_user: b
         let col = gtk::Box::new(gtk::Orientation::Vertical, 4);
         col.set_hexpand(true);
         let title = if np.kind() == "Episode" { format!("{} · {}", np.series_name.clone().unwrap_or_default(), np.name()) } else { np.name().to_string() };
-        col.append(&gtk::Label::builder().label(&title).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).build());
+        col.append(&gtk::Label::builder().label(&title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).build());
         let pos = ticks_to_ms(s.play_state.as_ref().and_then(|p| p.position_ticks).unwrap_or(0));
         let dur = ticks_to_ms(np.run_time_ticks.unwrap_or(0));
         let mut line = format!("{} / {}", fmt::clock(pos), fmt::clock(dur));

@@ -1,5 +1,5 @@
 {
-"GOOGLE-FREE · TELEMETRY-FREE · AARCH64": "GOOGLE-FREI · OHNE TELEMETRIE · AARCH64",
+"GOOGLE-FREE · TELEMETRY-FREE · ARM64": "GOOGLE-FREI · OHNE TELEMETRIE · ARM64",
 "  (this app)": "  (diese App)",
 "A settings file holds JellyCtrl's own settings only: no password, sign-in, PIN or key, and no accounts or downloads. The app lock is never changed by a file, and a file can turn \"Let other devices control this phone\" off but not on.": "Eine Einstellungsdatei enthält nur die eigenen Einstellungen von JellyCtrl: kein Passwort, keine Anmeldung, keine PIN und keinen Schlüssel, und keine Konten oder Downloads. Die App-Sperre wird nie durch eine Datei geändert, und eine Datei kann „Andere Geräte dürfen dieses Handy steuern\" ausschalten, aber nicht einschalten.",
 "Allow JellyCtrl to show the progress of downloads in a notification? You can change this in Settings.": "Darf JellyCtrl den Fortschritt von Downloads in einer Benachrichtigung zeigen? Du kannst das in den Einstellungen ändern.",
@@ -54,5 +54,7 @@
 "Not every file could be removed. Try again.": "Nicht jede Datei konnte entfernt werden. Versuche es erneut.",
 "{n} file, {size}": "{n} Datei, {size}",
 "{n} files, {size}": "{n} Dateien, {size}",
-"This couldn't be saved. Is this phone's storage full?": "Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?"
+"This couldn't be saved. Is this phone's storage full?": "Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
+"Confirm with your phone's password": "Bestätige mit dem Passwort deines Smartphones",
+"Couldn't confirm it's you. Nothing was deleted.": "Konnte nicht bestätigen, dass du es bist. Es wurde nichts gelöscht."
 }

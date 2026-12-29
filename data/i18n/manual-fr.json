@@ -1,5 +1,5 @@
 {
-"GOOGLE-FREE · TELEMETRY-FREE · AARCH64": "SANS GOOGLE · SANS TÉLÉMÉTRIE · AARCH64",
+"GOOGLE-FREE · TELEMETRY-FREE · ARM64": "SANS GOOGLE · SANS TÉLÉMÉTRIE · ARM64",
 "  (this app)": "  (cette app)",
 "A settings file holds JellyCtrl's own settings only: no password, sign-in, PIN or key, and no accounts or downloads. The app lock is never changed by a file, and a file can turn \"Let other devices control this phone\" off but not on.": "Un fichier de paramètres ne contient que les paramètres de JellyCtrl : aucun mot de passe, connexion, code PIN ou clé, ni comptes ni téléchargements. Le verrouillage de l'app n'est jamais modifié par un fichier, et un fichier peut désactiver « Laisser d'autres appareils contrôler ce téléphone » mais pas l'activer.",
 "Allow JellyCtrl to show the progress of downloads in a notification? You can change this in Settings.": "Autoriser JellyCtrl à afficher la progression des téléchargements dans une notification ? Vous pouvez modifier cela dans les paramètres.",
@@ -54,5 +54,7 @@
 "Not every file could be removed. Try again.": "Certains fichiers n'ont pas pu être supprimés. Réessayez.",
 "{n} file, {size}": "{n} fichier, {size}",
 "{n} files, {size}": "{n} fichiers, {size}",
-"This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?"
+"This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
+"Confirm with your phone's password": "Confirmez avec le mot de passe de votre téléphone",
+"Couldn't confirm it's you. Nothing was deleted.": "Impossible de confirmer que c'est vous. Rien n'a été supprimé."
 }

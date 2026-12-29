@@ -57,7 +57,7 @@ pub fn action_sheet(win: &Window, title: &str, actions: Vec<Action>) {
     body.set_margin_start(12);
     body.set_margin_end(12);
     body.set_margin_bottom(18);
-    body.append(&gtk::Label::builder().label(title).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).xalign(0.0).css_classes(["title-3"]).margin_start(12).build());
+    body.append(&gtk::Label::builder().label(title).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).xalign(0.0).css_classes(["title-3"]).margin_start(12).build());
     body.append(&list);
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(620).child(&body).build();
     let tv = adw::ToolbarView::new();

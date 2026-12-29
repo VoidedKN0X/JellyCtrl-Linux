@@ -310,7 +310,7 @@ fn build(p: &Rc<Player>) -> Ui {
     root.add_overlay(&dim);
     let hint = gtk::Label::builder().css_classes(["player-hint"]).halign(gtk::Align::Center).valign(gtk::Align::Center).can_target(false).visible(false).build();
     root.add_overlay(&hint);
-    let notice = gtk::Label::builder().css_classes(["player-notice"]).halign(gtk::Align::Center).valign(gtk::Align::Start).margin_top(72).margin_start(16).margin_end(16).wrap(true).max_width_chars(40).can_target(false).visible(false).build();
+    let notice = gtk::Label::builder().css_classes(["player-notice"]).halign(gtk::Align::Center).valign(gtk::Align::Start).margin_top(72).margin_start(16).margin_end(16).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(40).can_target(false).visible(false).build();
     root.add_overlay(&notice);
 
     // Skip and up next, above the seek bar.
@@ -343,7 +343,7 @@ fn build(p: &Rc<Player>) -> Ui {
     let error = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).css_classes(["player-error"]).halign(gtk::Align::Fill).valign(gtk::Align::Fill).visible(false).build();
     let inner = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).halign(gtk::Align::Center).valign(gtk::Align::Center).vexpand(true).margin_start(32).margin_end(32).build();
     inner.append(&gtk::Label::builder().label(t("This won't play right now")).css_classes(["title-2"]).wrap(true).build());
-    let error_text = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).css_classes(["player-muted"]).max_width_chars(44).build();
+    let error_text = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["player-muted"]).max_width_chars(44).build();
     inner.append(&error_text);
     // Stacked: side by side the two buttons are wider than a phone held upright.
     let eb = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).halign(gtk::Align::Center).build();

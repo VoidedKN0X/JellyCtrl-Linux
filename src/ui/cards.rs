@@ -108,7 +108,7 @@ pub fn poster_card(win: &Window, client: &Client, item: &Item, width: i32, lands
 pub fn section_header(title: &str, on_more: Option<Rc<dyn Fn()>>) -> gtk::Widget {
     let large = crate::ui::widgets::large_text();
     let row = gtk::Box::builder().orientation(if large { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }).spacing(if large { 2 } else { 12 }).margin_start(GUTTER).margin_end(GUTTER).margin_top(22).margin_bottom(10).build();
-    row.append(&gtk::Label::builder().label(title).xalign(0.0).hexpand(true).wrap(large).lines(if large { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["section-title"]).build());
+    row.append(&gtk::Label::builder().label(title).xalign(0.0).hexpand(true).wrap(large).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if large { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["section-title"]).build());
     match on_more {
         Some(f) => {
             row.append(&crate::ui::widgets::label(t("See all")));

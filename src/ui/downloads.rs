@@ -242,8 +242,8 @@ fn row(win: &Window, e: &Entry, wifi_only: bool) -> gtk::ListBoxRow {
         Some(s) => format!("{s} · {}", e.name),
         None => e.name.clone(),
     };
-    col.append(&gtk::Label::builder().label(&title).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).build());
-    col.append(&gtk::Label::builder().label(status_text(e, wifi_only)).xalign(0.0).wrap(true).css_classes(["caption", "dim-label"]).build());
+    col.append(&gtk::Label::builder().label(&title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).build());
+    col.append(&gtk::Label::builder().label(status_text(e, wifi_only)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["caption", "dim-label"]).build());
     if e.status == Status::Running {
         col.append(&widgets::progress(e.progress(), "accent"));
     }

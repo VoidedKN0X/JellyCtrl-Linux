@@ -418,7 +418,9 @@ fn hero(win: &Window, c: &Client, item: &Item) -> gtk::Widget {
     info.set_margin_bottom(12);
     if matches!(item.kind(), "Episode" | "Season") {
         let l = widgets::label(item.series_name.as_deref().unwrap_or(""));
-        l.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        l.set_wrap(true);
+        l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        l.set_lines(3);
         l.add_css_class("accent-text");
         let b = gtk::Button::builder().child(&l).css_classes(["flat", "section-button"]).halign(gtk::Align::Start).build();
         if let Some(sid) = item.series_id.clone() {
@@ -434,7 +436,7 @@ fn hero(win: &Window, c: &Client, item: &Item) -> gtk::Widget {
     let logo = if item.kind() == "Episode" { None } else { c.logo_image(item, 800) };
     match logo {
         Some(u) => info.append(&images::logo(&u, item.name(), 250, 88, 3)),
-        None => info.append(&gtk::Label::builder().label(item.name()).xalign(0.0).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).build()),
+        None => info.append(&gtk::Label::builder().label(item.name()).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).build()),
     }
     let mut parts = vec![];
     if item.kind() == "Episode" {
@@ -458,12 +460,15 @@ fn square_header(win: &Window, c: &Client, item: &Item) -> gtk::Widget {
     let art = images::art(c.primary_image(item, 700).as_deref(), 240, 240, Some(item.name()), "detail-square");
     art.set_halign(gtk::Align::Center);
     col.append(&art);
-    col.append(&gtk::Label::builder().label(item.name()).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["title-2"]).margin_top(8).build());
+    col.append(&gtk::Label::builder().label(item.name()).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["title-2"]).margin_top(8).build());
     if item.kind() == "MusicAlbum" {
         let artist = item.album_artists.first().cloned();
         let name = artist.as_ref().and_then(|a| a.name.clone()).or(item.album_artist.clone()).unwrap_or_default();
         let l = widgets::label(&name);
-        l.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        l.set_justify(gtk::Justification::Center);
+        l.set_wrap(true);
+        l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        l.set_lines(3);
         l.add_css_class("accent-text");
         let b = gtk::Button::builder().child(&l).css_classes(["flat", "section-button"]).halign(gtk::Align::Center).build();
         if let Some(id) = artist.and_then(|a| a.id) {
@@ -487,7 +492,7 @@ fn person_header(c: &Client, item: &Item) -> gtk::Widget {
     let art = images::art(c.primary_image(item, 400).as_deref(), 168, 168, Some(item.name()), "detail-square");
     art.set_halign(gtk::Align::Center);
     col.append(&art);
-    col.append(&gtk::Label::builder().label(item.name()).wrap(true).justify(gtk::Justification::Center).css_classes(["title-2"]).margin_top(16).build());
+    col.append(&gtk::Label::builder().label(item.name()).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["title-2"]).margin_top(16).build());
     if let Some(d) = air_date(item) {
         col.append(&gtk::Label::builder().label(f("Born {a0}", &[("a0", &d)])).css_classes(["dim-label"]).build());
     }
@@ -655,8 +660,8 @@ fn actions_block(win: &Window, c: &Client, d: &Detail, reload: Rc<dyn Fn()>) -> 
         r.append(&gtk::Image::builder().icon_name("media-view-subtitles-symbolic").css_classes(["dim-label"]).build());
         let texts = gtk::Box::new(gtk::Orientation::Vertical, 2);
         texts.set_hexpand(true);
-        let a_l = gtk::Label::builder().xalign(0.0).wrap(widgets::large_text()).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).build();
-        let s_l = gtk::Label::builder().xalign(0.0).wrap(widgets::large_text()).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build();
+        let a_l = gtk::Label::builder().xalign(0.0).wrap(widgets::large_text()).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        let s_l = gtk::Label::builder().xalign(0.0).wrap(widgets::large_text()).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build();
         texts.append(&a_l);
         texts.append(&s_l);
         r.append(&texts);
@@ -680,7 +685,7 @@ fn actions_block(win: &Window, c: &Client, d: &Detail, reload: Rc<dyn Fn()>) -> 
     }
 
     if let Some(tl) = item.taglines.first() {
-        col.append(&gtk::Label::builder().label(tl).xalign(0.0).wrap(true).css_classes(["heading"]).build());
+        col.append(&gtk::Label::builder().label(tl).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["heading"]).build());
     }
     if let Some(o) = item.overview.as_deref().filter(|o| !o.trim().is_empty()) {
         col.append(&expandable(&strip_html(o)));
@@ -964,7 +969,7 @@ pub fn episode_row(win: &Window, c: &Client, ep: &Item) -> gtk::Widget {
     if let Some(n) = ep.index_number {
         top.append(&gtk::Label::builder().label(format!("{n:02}")).css_classes(["mono", "dim-label"]).valign(gtk::Align::Start).build());
     }
-    top.append(&gtk::Label::builder().label(ep.name()).xalign(0.0).wrap(true).lines(if widgets::large_text() { 4 } else { 2 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["episode-title"]).build());
+    top.append(&gtk::Label::builder().label(ep.name()).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if widgets::large_text() { 4 } else { 2 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["episode-title"]).build());
     if ep.played() {
         let dot = widgets::dot("on");
         dot.set_tooltip_text(Some(t("Watched")));
@@ -976,7 +981,7 @@ pub fn episode_row(win: &Window, c: &Client, ep: &Item) -> gtk::Widget {
         col.append(&gtk::Label::builder().label(meta.join(" · ").to_uppercase()).xalign(0.0).wrap(true).css_classes(["card-subtitle"]).build());
     }
     if let Some(o) = &ep.overview {
-        col.append(&gtk::Label::builder().label(strip_html(o)).xalign(0.0).wrap(true).lines(if widgets::large_text() { 4 } else { 2 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build());
+        col.append(&gtk::Label::builder().label(strip_html(o)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if widgets::large_text() { 4 } else { 2 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build());
     }
     row.append(&col);
     let b = gtk::Button::builder().child(&row).css_classes(["flat", "list-button"]).build();
@@ -1031,7 +1036,7 @@ fn track_list(win: &Window, c: &Client, d: &Detail, body: &gtk::Box, reload: Rc<
         let texts = gtk::Box::new(gtk::Orientation::Vertical, 2);
         texts.set_hexpand(true);
         texts.set_valign(gtk::Align::Center);
-        let name = gtk::Label::builder().label(track.name()).xalign(0.0).wrap(widgets::large_text()).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["episode-title"]).build();
+        let name = gtk::Label::builder().label(track.name()).xalign(0.0).wrap(widgets::large_text()).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["episode-title"]).build();
         if is_playing {
             name.add_css_class("accent-text");
         }

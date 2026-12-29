@@ -195,7 +195,7 @@ fn guide(win: &Window) -> gtk::Widget {
                         top.append(&gtk::Image::builder().icon_name("media-record-symbolic").css_classes(["rec-dot"]).tooltip_text(t("Recording")).build());
                     }
                     b.append(&top);
-                    let name = gtk::Label::builder().label(p.name()).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).hexpand(true).build();
+                    let name = gtk::Label::builder().label(p.name()).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).hexpand(true).build();
                     // (The row counts with one line: the room for a second one, in large text, is asked for when the width is known.)
                     name.add_tick_callback(|l, _| {
                         if l.width() == 0 {

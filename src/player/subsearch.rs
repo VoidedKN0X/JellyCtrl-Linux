@@ -128,7 +128,7 @@ pub fn open(win: &Window, item_id: &str, source_id: Option<String>, title: Optio
                 b.set_margin_top(20);
                 b.set_margin_start(12);
                 b.set_margin_end(12);
-                b.append(&gtk::Label::builder().label(title).xalign(0.0).wrap(true).css_classes(["heading"]).build());
+                b.append(&gtk::Label::builder().label(title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["heading"]).build());
                 b.append(&widgets::text(body, &["dim-label"]));
                 b
             };

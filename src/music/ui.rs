@@ -187,7 +187,7 @@ pub fn open_now_playing(win: &Window) {
     });
     art.add_controller(art_click);
     body.append(&aspect);
-    let title = gtk::Label::builder().xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).margin_top(24).build();
+    let title = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).margin_top(24).build();
     let artist = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label"]).build();
     body.append(&title);
     body.append(&artist);
@@ -361,7 +361,7 @@ fn lyrics_view(lines: Vec<crate::api::models::LyricLine>) -> gtk::Widget {
     list.set_margin_bottom(24);
     let mut labels = vec![];
     for l in &lines {
-        let lab = gtk::Label::builder().label(if l.text.trim().is_empty() { "♪" } else { &l.text }).xalign(0.0).wrap(true).css_classes(["lyric"]).margin_top(8).margin_bottom(8).build();
+        let lab = gtk::Label::builder().label(if l.text.trim().is_empty() { "♪" } else { &l.text }).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["lyric"]).margin_top(8).margin_bottom(8).build();
         if synced {
             lab.add_css_class("lyric-dim");
         }
@@ -437,7 +437,7 @@ fn queue_sheet(win: &Window) {
                 let texts = gtk::Box::new(gtk::Orientation::Vertical, 2);
                 texts.set_hexpand(true);
                 texts.set_valign(gtk::Align::Center);
-                let tl = gtk::Label::builder().label(e.title()).xalign(0.0).wrap(widgets::large_text()).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).build();
+                let tl = gtk::Label::builder().label(e.title()).xalign(0.0).wrap(widgets::large_text()).wrap_mode(gtk::pango::WrapMode::WordChar).lines(if widgets::large_text() { 3 } else { 1 }).ellipsize(gtk::pango::EllipsizeMode::End).build();
                 if current {
                     tl.add_css_class("accent-text");
                 }

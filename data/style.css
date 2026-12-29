@@ -107,7 +107,7 @@ image.hero { min-width: 72px; min-height: 72px; padding: 0; border-radius: 24px;
 .server-chips button:checked, .filter-chips button:checked { background: var(--ctrl-strong); color: var(--ctrl-on-strong); }
 .square-button { min-width: 44px; min-height: 44px; border-radius: 14px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); padding: 0; }
 .avatar-badge { min-width: 10px; min-height: 10px; border-radius: 999px; background: var(--accent-bg-color); border: 2px solid var(--window-bg-color); }
-.cta { min-height: 56px; border-radius: 999px; font-weight: 600; background: var(--ctrl-strong); color: var(--ctrl-on-strong); }
+.cta { min-height: 56px; padding: 0 18px; border-radius: 999px; font-weight: 600; background: var(--ctrl-strong); color: var(--ctrl-on-strong); }
 .cta:disabled { background: var(--ctrl-raised); color: var(--ctrl-inactive); }
 .selection-bar { padding: 6px 10px; margin: 0 12px 14px 12px; border-radius: 28px; background: var(--ctrl-bar); border: 1px solid var(--ctrl-bar-edge); }
 .calendar-day { min-height: 46px; border-radius: 12px; padding: 2px; }
@@ -153,7 +153,7 @@ button.hero-play { min-width: 56px; min-height: 56px; border-radius: 999px; back
 .hero-sub { color: color-mix(in srgb, var(--window-fg-color) 75%, transparent); }
 progressbar.ctrl-progress.hero-progress trough { background: color-mix(in srgb, var(--window-fg-color) 18%, transparent); }
 progressbar.ctrl-progress.hero-progress progress { background: var(--window-fg-color); }
-.hero-shade { background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--window-bg-color) 25%, transparent) 40%, color-mix(in srgb, var(--window-bg-color) 80%, transparent) 62%, color-mix(in srgb, var(--window-bg-color) 96%, transparent) 100%); border-radius: 28px; }
+.hero-shade { background: linear-gradient(to bottom, alpha(var(--window-bg-color), 0) 0%, color-mix(in srgb, var(--window-bg-color) 25%, transparent) 40%, color-mix(in srgb, var(--window-bg-color) 80%, transparent) 62%, color-mix(in srgb, var(--window-bg-color) 96%, transparent) 100%); border-radius: 28px; }
 button.secondary-button { min-height: 52px; border-radius: 999px; font-weight: 600; padding: 0 18px; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); }
 /* On the black page of the player, also in the light look. */
 .player-error button.secondary-button { color: white; background: alpha(white, 0.14); border-color: alpha(white, 0.3); }
@@ -204,11 +204,11 @@ gridview.poster-grid > child { padding: 0 0 20px 0; background: none; }
 button.lib-chip, togglebutton.lib-chip { border-radius: 999px; padding: 4px 14px; min-height: 0; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); font-weight: 600; }
 button.lib-chip.checked, togglebutton.lib-chip:checked { background: var(--ctrl-strong); color: var(--ctrl-on-strong); border-color: transparent; }
 .art.library-tile { border-radius: 28px; }
-.library-shade { background: linear-gradient(to bottom, transparent 30%, color-mix(in srgb, var(--window-bg-color) 70%, transparent) 64%, color-mix(in srgb, var(--window-bg-color) 88%, transparent) 100%); border-radius: 28px; }
+.library-shade { background: linear-gradient(to bottom, alpha(var(--window-bg-color), 0) 30%, color-mix(in srgb, var(--window-bg-color) 70%, transparent) 64%, color-mix(in srgb, var(--window-bg-color) 88%, transparent) 100%); border-radius: 28px; }
 headerbar.detail-header { background: transparent; box-shadow: none; }
 headerbar.detail-header button { min-width: 44px; min-height: 44px; padding: 0; background: var(--card-bg-color); border: 1px solid var(--ctrl-border); border-radius: 14px; }
 .art.detail-hero { border-radius: 0; border: none; }
-.detail-shade { background: linear-gradient(to bottom, color-mix(in srgb, var(--window-bg-color) 55%, transparent) 0%, transparent 20%, color-mix(in srgb, var(--window-bg-color) 45%, transparent) 55%, var(--window-bg-color) 100%); }
+.detail-shade { background: linear-gradient(to bottom, color-mix(in srgb, var(--window-bg-color) 55%, transparent) 0%, alpha(var(--window-bg-color), 0) 20%, color-mix(in srgb, var(--window-bg-color) 45%, transparent) 55%, var(--window-bg-color) 100%); }
 .art.detail-square { border-radius: 28px; }
 .art.person-art { border-radius: 22px; }
 .art.track-thumb { border-radius: 8px; }

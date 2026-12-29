@@ -562,7 +562,13 @@ pub fn chips<T: Clone + PartialEq + 'static>(items: Vec<(T, String)>, selected: 
     let on = Rc::new(on);
     let mut first: Option<gtk::ToggleButton> = None;
     for (v, l) in items {
-        let tb = gtk::ToggleButton::builder().label(l).build();
+        let tb = gtk::ToggleButton::builder().label(&l).build();
+        // (A name from the server can be longer than the screen is wide.)
+        if let Some(x) = tb.child().and_downcast::<gtk::Label>().filter(|_| l.chars().count() > 28) {
+            x.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            x.set_max_width_chars(28);
+            tb.set_tooltip_text(Some(&l));
+        }
         if let Some(f) = &first {
             tb.set_group(Some(f));
         } else {

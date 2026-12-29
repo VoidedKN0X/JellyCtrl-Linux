@@ -324,7 +324,7 @@ pub(super) fn dashboard(win: &Window, d: Dash, reload: Reload) -> gtk::Widget {
     head.set_margin_end(18);
     head.set_margin_top(12);
     head.set_margin_bottom(12);
-    head.append(&gtk::Label::builder().label(d.info.server_name.clone().unwrap_or_else(|| "Jellyfin".into())).xalign(0.0).wrap(true).css_classes(["title-1"]).build());
+    head.append(&gtk::Label::builder().label(d.info.server_name.clone().unwrap_or_else(|| "Jellyfin".into())).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).build());
     let line: Vec<String> = [Some(f("Jellyfin {a0}", &[("a0", &d.info.version.clone().unwrap_or_default())])), d.info.operating_system_display_name.clone().or(d.info.operating_system.clone()), d.info.system_architecture.clone()]
         .into_iter()
         .flatten()
@@ -381,7 +381,7 @@ pub(super) fn dashboard(win: &Window, d: Dash, reload: Reload) -> gtk::Widget {
             col.set_margin_top(10);
             col.set_margin_bottom(10);
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            row.append(&gtk::Label::builder().label(task.name.clone().unwrap_or_default()).xalign(0.0).hexpand(true).wrap(true).build());
+            row.append(&gtk::Label::builder().label(task.name.clone().unwrap_or_default()).xalign(0.0).hexpand(true).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build());
             row.append(&gtk::Label::builder().label(task.current_progress_percentage.map(|p| format!("{p:.0}%")).unwrap_or_default()).css_classes(["numeric"]).build());
             col.append(&row);
             col.append(&widgets::progress(task.current_progress_percentage.unwrap_or(0.0) / 100.0, "accent"));
@@ -491,7 +491,7 @@ pub(crate) fn session_card(win: &Window, client: &Client, s: &SessionInfo, show_
         col.set_hexpand(true);
         col.set_valign(gtk::Align::Center);
         let title = if np.kind() == "Episode" { format!("{} · {}", np.series_name.as_deref().unwrap_or(""), np.name()) } else { np.name().to_string() };
-        col.append(&gtk::Label::builder().label(&title).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).build());
+        col.append(&gtk::Label::builder().label(&title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).build());
         let pos = ticks_to_ms(s.play_state.as_ref().and_then(|p| p.position_ticks).unwrap_or(0));
         let dur = ticks_to_ms(np.run_time_ticks.unwrap_or(0));
         let mut line = format!("{} / {}", fmt::clock(pos), fmt::clock(dur));
@@ -502,7 +502,7 @@ pub(crate) fn session_card(win: &Window, client: &Client, s: &SessionInfo, show_
             let codecs: Vec<String> = [tr.video_codec.clone(), tr.audio_codec.clone()].into_iter().flatten().collect();
             line.push_str(&format!("  ·  {}", codecs.join("/")));
         }
-        col.append(&gtk::Label::builder().label(&line).xalign(0.0).wrap(true).css_classes(["caption", "dim-label", "numeric"]).build());
+        col.append(&gtk::Label::builder().label(&line).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["caption", "dim-label", "numeric"]).build());
         if dur > 0 {
             col.append(&widgets::progress(pos as f64 / dur as f64, "accent"));
         }

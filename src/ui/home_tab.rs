@@ -302,7 +302,7 @@ fn featured(win: &Window, client: &Client, items: &[Item]) -> gtk::Widget {
         match client.logo_image(item, 800) {
             Some(logo) => info.append(&crate::ui::images::logo(&logo, item.name(), 240, 80, 2)),
             None => {
-                info.append(&gtk::Label::builder().label(item.name()).xalign(0.0).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).build());
+                info.append(&gtk::Label::builder().label(item.name()).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).build());
             }
         }
         let meta: Vec<String> = [
@@ -314,7 +314,7 @@ fn featured(win: &Window, client: &Client, items: &[Item]) -> gtk::Widget {
         .flatten()
         .collect();
         if !meta.is_empty() {
-            info.append(&gtk::Label::builder().label(meta.join("  ·  ")).xalign(0.0).wrap(true).css_classes(["mono", "dim-label"]).build());
+            info.append(&gtk::Label::builder().label(meta.join("  ·  ")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["mono", "dim-label"]).build());
         }
         let buttons = gtk::Box::new(if widgets::large_text() { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, 10);
         let (w, it) = (win.clone(), item.clone());
