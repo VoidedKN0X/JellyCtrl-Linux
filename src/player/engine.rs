@@ -1017,8 +1017,12 @@ mod tests {
         let b: Vec<u8> = (0..=255u8).cycle().take(100_000).collect();
         let (f, at) = super::in_memory(&b).unwrap();
         assert_eq!(std::fs::read(at.strip_prefix("file://").unwrap()).unwrap(), b);
+        // Gone afterwards. (Another test that runs at the same time may get its number, so it's the file that counts.)
+        use std::os::unix::fs::MetadataExt;
+        let id = |m: std::fs::Metadata| (m.dev(), m.ino());
+        let ours = f.metadata().map(id).unwrap();
         drop(f);
-        assert!(std::fs::read(at.strip_prefix("file://").unwrap()).is_err());
+        assert!(std::fs::metadata(at.strip_prefix("file://").unwrap()).map_or(true, |m| id(m) != ours));
     }
 
     #[test]

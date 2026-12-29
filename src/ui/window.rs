@@ -52,6 +52,7 @@ impl Window {
         crate::ui::cover::install(&win, &overlay);
         crate::ui::calm::dialogs(&win);
         crate::ui::inview::pages(&win);
+        crate::ui::touchtext::install(&win);
         crate::ui::room::only_with(&win, &bottom_slot);
         crate::rt::watch_touch(&win);
         // No text field takes the focus by itself (that pops up the phone's keyboard when a page

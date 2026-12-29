@@ -3,6 +3,7 @@ pub mod calm;
 pub mod inview;
 pub mod room;
 pub mod through;
+pub mod touchtext;
 pub mod unreadable;
 pub mod fit;
 pub mod actions;
