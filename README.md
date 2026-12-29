@@ -144,7 +144,7 @@ the release notes, and check where it was built with the [GitHub CLI](https://cl
 
 ## Privacy
 
-JellyCtrl talks only to your own Jellyfin servers. Sign-ins are kept in the phone's keyring; it has no analytics and writes no log files unless you turn on **Save playback diagnostics** in Settings (technical playback facts only, kept on the phone).
+JellyCtrl talks only to your own Jellyfin servers; to find them it sends a short broadcast on your own network. Sign-ins are kept in the phone's keyring; it has no analytics and writes no log files unless you turn on **Save playback diagnostics** in Settings (technical playback facts only, kept on the phone).
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Security
