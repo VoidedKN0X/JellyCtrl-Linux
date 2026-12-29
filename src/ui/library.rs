@@ -58,7 +58,7 @@ fn content(win: &Window, views: Vec<Item>) -> gtk::Widget {
     l.set_margin_start(GUTTER);
     l.set_margin_top(6);
     head.append(&l);
-    head.append(&widgets::tab_title(t("Library")));
+    head.append(&widgets::tab_title(win, t("Library")));
     body.append(&head);
     let group = Group::new(None);
     group.root.set_margin_top(0);

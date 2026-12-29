@@ -129,8 +129,10 @@ pub fn column() -> gtk::Box {
 }
 
 /// Big tab title ("Movies").
-pub fn tab_title(text: &str) -> gtk::Label {
-    gtk::Label::builder().label(text).xalign(0.0).css_classes(["tab-title"]).build()
+pub fn tab_title(win: &crate::ui::window::Window, text: &str) -> gtk::Label {
+    let l = gtk::Label::builder().label(text).xalign(0.0).css_classes(["tab-title"]).build();
+    crate::ui::room::only_with(win.widget(), &l);
+    l
 }
 
 /// Mono, upper-case section label in the muted colour.
@@ -457,7 +459,7 @@ impl<T: Send + 'static> Loader<T> {
         Fut: Future<Output = anyhow::Result<T>> + Send + 'static,
         S: Fn(T) -> gtk::Widget + 'static,
     {
-        let stack = gtk::Stack::builder().vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
+        let stack = gtk::Stack::builder().vhomogeneous(false).vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
         stack.add_named(&loading(), Some("loading"));
         let me = Rc::new(Self { stack, load: Rc::new(move || Box::pin(load())), show: Rc::new(show), quiet: std::cell::Cell::new(false) });
         me.reload();
@@ -621,7 +623,7 @@ pub fn follows_width(view: &gtk::TextView) {
     let (width, view) = (std::cell::Cell::new(0.0), view.downgrade());
     a.connect_page_size_notify(move |a| {
         let before = width.replace(a.page_size());
-        if let (Some(v), true) = (view.upgrade(), before > 0.0 && before != a.page_size()) {
+        if let (Some(v), true) = (view.upgrade(), before != a.page_size()) {
             // (After this layout.)
             v.add_tick_callback(|v, _| {
                 v.queue_resize();

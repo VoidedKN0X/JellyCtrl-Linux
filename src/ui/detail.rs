@@ -187,7 +187,7 @@ fn open_web(win: &Window, url: &str) {
 /// Opens the page of item `id`.
 pub fn open(win: &Window, id: &str) {
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
-    let stack = gtk::Stack::builder().vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
+    let stack = gtk::Stack::builder().vhomogeneous(false).vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
     stack.add_named(&widgets::loading(), Some("loading"));
     stack.add_named(&sc, Some("content"));
     let tv = adw::ToolbarView::new();

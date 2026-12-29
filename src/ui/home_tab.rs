@@ -81,7 +81,7 @@ async fn load(client: Client, shown: Vec<String>) -> anyhow::Result<HomeData> {
 }
 
 pub fn tab(win: &Window) -> gtk::Widget {
-    let stack = gtk::Stack::builder().vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
+    let stack = gtk::Stack::builder().vhomogeneous(false).vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
     stack.add_named(&widgets::loading(), Some("loading"));
     let reload: Rc<dyn Fn(bool)> = {
         let (win, stack) = (win.clone(), stack.clone());

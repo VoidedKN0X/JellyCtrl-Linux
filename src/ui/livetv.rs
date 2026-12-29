@@ -24,7 +24,7 @@ pub fn open(win: &Window) {
 
 /// Live TV on one of its tabs: "channels", "guide", "recorded" or "scheduled".
 pub fn open_tab(win: &Window, tab: &str) {
-    let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).vexpand(true).build();
+    let stack = gtk::Stack::builder().vhomogeneous(false).transition_type(gtk::StackTransitionType::Crossfade).vexpand(true).build();
     stack.add_named(&channels(win), Some("channels"));
     stack.add_named(&guide(win), Some("guide"));
     stack.add_named(&recordings(win), Some("recorded"));

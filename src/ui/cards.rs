@@ -270,7 +270,7 @@ impl PagedGrid {
         col.append(&sc);
         col.append(&footer);
         col.append(&count);
-        let root = gtk::Stack::builder().vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
+        let root = gtk::Stack::builder().vhomogeneous(false).vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
         root.add_named(&crate::ui::widgets::loading(), Some("loading"));
         root.add_named(&col, Some("grid"));
         let me = Rc::new(Self { root, store: store.clone(), fetch, total: std::cell::Cell::new(-1), loading: std::cell::Cell::new(false), generation: std::cell::Cell::new(0), count, footer, empty_text: empty_text.to_string() });

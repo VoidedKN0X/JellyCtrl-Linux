@@ -317,7 +317,7 @@ fn unreadable_view(win: &Window) -> gtk::Widget {
 }
 
 pub fn open(win: &Window) {
-    let stack = gtk::Stack::builder().vexpand(true).build();
+    let stack = gtk::Stack::builder().vhomogeneous(false).vexpand(true).build();
     let (page, header) = widgets::page(t("Downloads"), &stack);
     let used = gtk::Label::builder().css_classes(["dim-label", "numeric"]).build();
     header.pack_end(&used);

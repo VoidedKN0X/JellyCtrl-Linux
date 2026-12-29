@@ -42,10 +42,10 @@ pub fn tab(win: &Window) -> gtk::Widget {
     l.set_margin_start(GUTTER);
     l.set_margin_top(6);
     col.append(&l);
-    col.append(&widgets::tab_title(t("Search")));
+    col.append(&widgets::tab_title(win, t("Search")));
     let entry = gtk::SearchEntry::builder().placeholder_text(t("Films, shows, music, people")).margin_start(GUTTER).margin_end(GUTTER).margin_bottom(6).css_classes(["search-field"]).build();
     col.append(&entry);
-    let stack = gtk::Stack::builder().vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
+    let stack = gtk::Stack::builder().vhomogeneous(false).vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
     stack.add_named(&widgets::empty("system-search-symbolic", t("Find anything on your server"), Some(t("Start typing a title, actor, artist or song."))), Some("idle"));
     stack.add_named(&widgets::loading(), Some("loading"));
     col.append(&stack);
