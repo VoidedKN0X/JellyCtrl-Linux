@@ -267,7 +267,8 @@ fn resume_hero(win: &Window, item: &Item) -> gtk::Widget {
     let click = gtk::GestureClick::new();
     let (w, it) = (win.clone(), item.clone());
     click.connect_released(move |g, _, _, _| {
-        if g.widget().is_some() {
+        if let Some(c) = g.widget() {
+            c.grab_focus();
             crate::ui::nav::open_item(&w, &it);
         }
     });

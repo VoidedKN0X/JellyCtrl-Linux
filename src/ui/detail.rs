@@ -987,7 +987,7 @@ pub fn episode_row(win: &Window, c: &Client, ep: &Item) -> gtk::Widget {
         }
     }
     let (w, e) = (win.clone(), ep.clone());
-    b.connect_clicked(move |_| open(&w, &e.id));
+    cards::on_tap(&b, move || open(&w, &e.id));
     let (w, e) = (win.clone(), ep.clone());
     cards::on_long_press(&b, Rc::new(move || actions::sheet(&w, &e)));
     b.set_margin_start(GUTTER - 6);
@@ -1058,7 +1058,7 @@ fn track_list(win: &Window, c: &Client, d: &Detail, body: &gtk::Box, reload: Rc<
         row.append(&dur);
         let b = gtk::Button::builder().child(&row).css_classes(["flat", "list-button"]).hexpand(true).build();
         let (w, tr, audio2) = (win.clone(), track.clone(), audio.clone());
-        b.connect_clicked(move |_| {
+        cards::on_tap(&b, move || {
             if tr.media_type.as_deref() == Some("Audio") {
                 let idx = audio2.iter().position(|a| a.id == tr.id).unwrap_or(0);
                 crate::music::play_items(&w, audio2.clone(), idx, false);

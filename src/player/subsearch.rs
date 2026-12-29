@@ -86,7 +86,7 @@ pub fn open(win: &Window, item_id: &str, source_id: Option<String>, title: Optio
         let (client, item_id, language, render) = (client.clone(), item_id.clone(), language.clone(), render.clone());
         Rc::new(move || {
             let Some(lang) = language.borrow().clone() else { return };
-            let r = render.borrow().clone().unwrap();
+            let Some(r) = render.borrow().clone() else { return };
             r(State::Loading);
             let (c, id) = (client.clone(), item_id.clone());
             rt::spawn_local(async move {

@@ -11,6 +11,7 @@
 
 pub mod hand;
 pub mod place;
+mod finger;
 mod mpris;
 mod ui;
 

@@ -130,19 +130,24 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     }
     let bar = tab_bar(&stack, &tabs);
     // The mini player sits just above the tab bar (it moves to the bottom of pushed screens).
-    let bottom = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    let bottom = crate::ui::through::vertical(10);
     bottom.set_valign(gtk::Align::End);
-    let mini_slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let mini_slot = crate::ui::through::vertical(0);
     mini_slot.add_css_class("mini-slot-home");
     bottom.append(&mini_slot);
     // The bar floats over the page with the page blurred behind it (blurbar.rs).
     // What the bar blurs gets the page colour, so nothing sharp shows through the blur.
     stack.add_css_class("ctrl-blur-source");
+    let side = if bar.has_css_class("large") { 8 } else { 20 };
     let bar = crate::ui::blurbar::BlurBar::new(&bar, &stack, 999.0, false);
     // The open tab's list scrolls under the bar: the bar follows it with the blur it has and blurs
     // again when it stops (blurbar v5 tracker), instead of a GPU round trip every frame.
     track_tab_list(&bar, &stack);
     bar.set_halign(gtk::Align::Center);
+    // (Room around the bar, here and not in the CSS: a CSS margin lies inside the BlurBar, which would take the taps there.)
+    bar.set_margin_start(side);
+    bar.set_margin_end(side);
+    bar.set_margin_bottom(12);
     bottom.append(&bar);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&stack));

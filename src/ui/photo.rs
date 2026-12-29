@@ -38,6 +38,8 @@ fn zoomable(url: &str, name: &str, carousel: &adw::Carousel, chrome: Rc<dyn Fn()
         }
     });
     let sc = gtk::ScrolledWindow::builder().hexpand(true).vexpand(true).hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::External).child(&pic).build();
+    // (It moves a zoomed photo; without zoom it would keep a finger from swiping to the next one.)
+    sc.set_kinetic_scrolling(false);
     let zoom = Rc::new(Cell::new(1.0f64));
     // `at`: what comes to the middle, as a part of the width and of the height; else what is there now stays there.
     let to = {
@@ -51,6 +53,7 @@ fn zoomable(url: &str, name: &str, carousel: &adw::Carousel, chrome: Rc<dyn Fn()
             if let Some(c) = carousel.upgrade() {
                 c.set_interactive(z == 1.0);
             }
+            sc.set_kinetic_scrolling(z != 1.0);
             // (Before the page is laid out again: a place that is set during or after that isn't shown.)
             for (adj, at) in [(sc.hadjustment(), at.map(|a| a.0)), (sc.vadjustment(), at.map(|a| a.1))] {
                 let page = adj.page_size();

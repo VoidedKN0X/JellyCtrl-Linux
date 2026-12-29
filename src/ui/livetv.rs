@@ -210,7 +210,7 @@ fn guide(win: &Window) -> gtk::Widget {
                     }
                     card.set_child(Some(&b));
                     let (w2, ch_id, prog, rl) = (w.clone(), ch.id.clone(), p.clone(), reload.clone());
-                    card.connect_clicked(move |_| if live { play_channel(&w2, &ch_id) } else { record_dialog(&w2, &prog, rl.clone()) });
+                    cards::on_tap(&card, move || if live { play_channel(&w2, &ch_id) } else { record_dialog(&w2, &prog, rl.clone()) });
                     let (w2, prog, rl) = (w.clone(), p.clone(), reload.clone());
                     cards::on_long_press(&card, Rc::new(move || record_dialog(&w2, &prog, rl.clone())));
                     strip.append(&card);

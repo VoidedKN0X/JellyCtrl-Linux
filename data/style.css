@@ -25,7 +25,6 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 /* The floating tab bar (CtrlBottomBar): a pill only as wide as its tabs, 60 tall, in the bar tone (42%
    see-through, solid with "Reduce transparency") with a thin edge and a soft shadow. */
 .ctrl-tabbar {
-  margin: 0 20px 12px 20px;
   padding: 0 6px;
   min-height: 60px;
   border-radius: 999px;
@@ -41,7 +40,6 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 .ctrl-tab.selected { background: var(--ctrl-tab-fill); color: var(--ctrl-tab-ink); padding: 0 18px; }
 .ctrl-tab-label { font-weight: 600; font-size: 10.5pt; }
 /* Large text: the room goes to the name of the tab. */
-.ctrl-tabbar.large { margin: 0 8px 12px 8px; }
 .ctrl-tabbar.large .ctrl-tab { min-width: 40px; padding: 0; }
 .ctrl-tabbar.large .ctrl-tab.selected { padding: 0 12px; }
 
@@ -192,6 +190,9 @@ button.panel-button { min-height: 48px; border-radius: 999px; padding: 0 18px; b
 .lyric.lyric-dim { opacity: 0.45; }
 .lyric.lyric-active { opacity: 1; color: var(--window-fg-color); }
 .queue-list { background: transparent; }
+/* A song moved by finger in "Up next", and the place it goes to. */
+row.queue-held { opacity: 0.45; }
+row.queue-over { background: alpha(var(--accent-bg-color), 0.25); }
 .tv-live { background: var(--accent-bg-color); color: var(--accent-fg-color); border-color: var(--accent-bg-color); }
 .tv-program { padding: 14px; border-radius: 28px; background: var(--card-bg-color); border: 1px solid var(--ctrl-raised); }
 .rec-dot { color: #E53935; -gtk-icon-size: 10px; }

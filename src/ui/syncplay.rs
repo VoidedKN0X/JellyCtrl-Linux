@@ -37,7 +37,7 @@ pub fn open(win: &Window) {
         let me: Rc<std::cell::RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(std::cell::RefCell::new(None));
         let me2 = me.clone();
         let f: Rc<dyn Fn()> = Rc::new(move || {
-            let refill = me2.borrow().clone().unwrap();
+            let Some(refill) = me2.borrow().clone() else { return };
             let act = {
                 let (win, busy, refill) = (win.clone(), busy.clone(), refill.clone());
                 move |fut: std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>>>>| {

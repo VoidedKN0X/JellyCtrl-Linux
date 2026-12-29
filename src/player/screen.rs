@@ -350,6 +350,7 @@ fn build(p: &Rc<Player>) -> Ui {
     let retry = widgets::cta(t("Try again"), None, |_| {});
     let convert = gtk::Button::builder().css_classes(["secondary-button"]).build();
     convert.set_child(Some(&adw::ButtonContent::builder().label(t("Converted by the server")).icon_name("view-refresh-symbolic").build()));
+    crate::ui::fit::button(&convert);
     eb.append(&retry);
     eb.append(&convert);
     inner.append(&eb);
@@ -540,6 +541,15 @@ fn wire(p: &Rc<Player>, ui: &Ui, back: gtk::Button, options: gtk::Button, rew: g
             }
             let Some(p) = pw.upgrade() else { return };
             if mode.get() == 0 {
+                // By finger the page's own "swipe back" would take it: claimed as soon as it goes to the right.
+                // (From the very edge of the screen it stays "back".)
+                let edge = g.start_point().is_some_and(|(x, _)| x < 24.0);
+                if dx > 8.0 && dx > dy.abs() * 2.0 {
+                    g.set_state(if edge { gtk::EventSequenceState::Denied } else { gtk::EventSequenceState::Claimed });
+                    if edge {
+                        return;
+                    }
+                }
                 if dx.abs() > 24.0 && dx.abs() > dy.abs() {
                     mode.set(1);
                 } else if dy.abs() > 24.0 {

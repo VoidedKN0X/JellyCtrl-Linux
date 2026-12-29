@@ -18,12 +18,18 @@ pub const GUTTER: i32 = 20;
 
 /// Makes `w` call `on_long` on a long press or right click (the item menu).
 pub fn on_long_press(w: &impl IsA<gtk::Widget>, on_long: Rc<dyn Fn()>) {
+    // (A press that takes the focus brings what is half in sight wholly into it, and that move ends the long press. The
+    // focus comes with the menu, or with the tap: on_tap.)
+    w.set_focus_on_click(false);
     let lp = gtk::GestureLongPress::new();
     lp.set_propagation_phase(gtk::PropagationPhase::Capture);
     let f = on_long.clone();
     lp.connect_pressed(move |g, _, _| {
         crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
         g.set_state(gtk::EventSequenceState::Claimed);
+        if let Some(w) = g.widget() {
+            w.grab_focus();
+        }
         f();
     });
     w.add_controller(lp);
@@ -33,6 +39,14 @@ pub fn on_long_press(w: &impl IsA<gtk::Widget>, on_long: Rc<dyn Fn()>) {
         on_long();
     });
     w.add_controller(rc);
+}
+
+/// What a tap on a button with an item menu does; the button has the focus from then on.
+pub fn on_tap(b: &gtk::Button, f: impl Fn() + 'static) {
+    b.connect_clicked(move |b| {
+        b.grab_focus();
+        f();
+    });
 }
 
 /// The artwork part of a card, with its marks.
@@ -83,7 +97,7 @@ pub fn poster_card(win: &Window, client: &Client, item: &Item, width: i32, lands
     b.set_child(Some(&col));
     b.set_tooltip_text(Some(&title));
     let (w, it) = (win.clone(), item.clone());
-    b.connect_clicked(move |_| crate::ui::nav::open_item(&w, &it));
+    on_tap(&b, move || crate::ui::nav::open_item(&w, &it));
     if let Some(f) = on_long {
         on_long_press(&b, f);
     }
@@ -233,6 +247,13 @@ impl PagedGrid {
         };
         {
             let (win, cw, near) = (win.clone(), card_width.clone(), near.clone());
+            // (The press is the card's, on_long_press: the grid's own cell would take the focus with it, and move.)
+            factory.connect_setup(|_, li| {
+                if let Some(li) = li.downcast_ref::<gtk::ListItem>() {
+                    li.set_activatable(false);
+                    li.set_selectable(false);
+                }
+            });
             factory.connect_bind(move |_, li| {
                 let li = li.downcast_ref::<gtk::ListItem>().expect("list item");
                 let Some(item) = li.item().and_then(|o| item_of(&o)) else { return };

@@ -179,8 +179,9 @@ pub fn open_now_playing(win: &Window) {
     art.add_css_class("np-art");
     let art_click = gtk::GestureClick::new();
     let w2 = win.clone();
-    art_click.connect_released(move |_, _, _, _| {
-        if let Some(id) = super::current_item_id() {
+    let tapped = super::finger::taps(&art_click);
+    art_click.connect_released(move |_, _, x, y| {
+        if let Some(id) = super::current_item_id().filter(|_| tapped(x, y)) {
             crate::ui::detail::open(&w2, &id);
         }
     });
@@ -453,6 +454,7 @@ fn queue_sheet(win: &Window) {
                 let drag = gtk::DragSource::builder().actions(gtk::gdk::DragAction::MOVE).build();
                 drag.connect_prepare(move |_, _, _| Some(gtk::gdk::ContentProvider::for_value(&(i as u32).to_value())));
                 lr.add_controller(drag);
+                super::finger::moves(&lr, &lr, &sc, true, super::move_item);
                 let drop = gtk::DropTarget::new(u32::static_type(), gtk::gdk::DragAction::MOVE);
                 drop.connect_drop(move |_, v, _, _| {
                     if let Ok(from) = v.get::<u32>() {

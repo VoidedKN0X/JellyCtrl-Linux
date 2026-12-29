@@ -106,6 +106,7 @@ fn update(f: impl FnOnce(&mut prefs::Prefs)) {
 fn fill(win: &Window, body: &gtk::Box) {
     while let Some(c) = body.first_child() {
         body.remove(&c);
+        crate::ui::release::removed(&c);
     }
     let s = prefs::load();
 
