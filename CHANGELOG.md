@@ -4,6 +4,14 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.29 (2026-12-30)
+
+**Fixed: long titles stay on the screen.** A long title without spaces, of a film, an album or a track, made some pages wider than the screen in normal or very large text. Such titles now go on in the next line. In light mode the pictures no longer fade into grey at the bottom.
+
+**The app lock.** With a keyboard, Enter gives your PIN also when a digit button has the focus; before, it typed that digit. After "Forgot PIN?" and Cancel you can type at once. And "Forgot PIN?" erases nothing any more if you opened the app with your finger while your phone was still asking for its password.
+
+Tested on a PC with the phone's system and a made-up server: the pages with long names in normal and very large text, the pages in German and French in very large text, the PIN page with a keyboard, the PIN page and its questions in German and French in very large text upright and on its side, "Forgot PIN?" refused, agreed to, and agreed to after the app was opened by a made-up fingerprint. On a Fairphone 6: the update from 1.0.28 with a PIN, a wrong and the right PIN, "Forgot PIN?" refused, five starts while locked. Not tried: a real Jellyfin server, the phone's own password prompt and fingerprint reader.
+
 ## v1.0.28 (2026-12-29)
 
 **Fixed: JellyCtrl answers a finger where it only answered a mouse.** You can go forward and back in a film by dragging across it, turn from one photo to the next with a swipe, and move a song in "Up next" by holding and dragging it. A page also scrolls when your finger starts on a text that can be marked, like the file details of a film; before, it stood still and marked the text. Holding a card that is only half in sight opens that card's menu, and a tap right beside the tabs at the bottom reaches what lies under it. The field you type in stays in sight when the window is low or the text is large. Subtitles that arrive after you have left the player no longer change anything. The settings page gives its memory back when it's drawn anew: after 24 times JellyCtrl held about 1.9 MB more, now 0.5 MB. Tested on a PC with the phone's system, a simulated finger and a made-up server: all of this, and 100 starts in a row. On a Fairphone 6: the update from 1.0.27 with a PIN, a wrong PIN refused, holding and opening a card, locking and unlocking. Not tried: a real Jellyfin server, a real finger on the phone, and turning the phone itself.

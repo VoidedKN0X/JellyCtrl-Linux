@@ -97,6 +97,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.29" date="2026-12-29">
+      <description>
+        <p>A long title without spaces, of a film, an album or a track, made some pages wider than the screen in normal or very large text. Such titles now go on in the next line. In light mode the pictures no longer fade into grey at the bottom.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.29</url>
+    </release>
     <release version="1.0.28" date="2026-12-29">
       <description>
         <p>You can go forward and back in a film by dragging across it, turn from one photo to the next with a swipe, and move a song in "Up next" by holding and dragging it. A page also scrolls when your finger starts on a text that can be marked, like the file details of a film; before, it stood still and marked the text. Holding a card that is only half in sight opens that card's menu, and a tap right beside the tabs at the bottom reaches what lies under it. The field you type in stays in sight when the window is low or the text is large. Subtitles that arrive after you have left the player no longer change anything. The settings page gives its memory back when it's drawn anew: after 24 times JellyCtrl held about 1.9 MB more, now 0.5 MB. Tested on a PC with the phone's system, a simulated finger and a made-up server: all of this, and 100 starts in a row. On a Fairphone 6: the update from 1.0.27 with a PIN, a wrong PIN refused, holding and opening a card, locking and unlocking. Not tried: a real Jellyfin server, a real finger on the phone, and turning the phone itself.</p>
