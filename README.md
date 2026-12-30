@@ -128,8 +128,8 @@ tar xzf JellyCtrl-Linux-*-aarch64-alpine.tar.gz && cd JellyCtrl-Linux-*-aarch64-
 sh install.sh
 ```
 
-JellyCtrl installs into your own `~/.local` (no root needed). Your sign-ins are kept in the
-keyring (gnome-keyring), so it needs to be running, as it is on Phosh.
+JellyCtrl installs into your own `~/.local` (no root needed). Your sign-ins are encrypted
+with a key in the keyring (gnome-keyring), so it needs to be running, as it is on Phosh.
 
 ## Built by GitHub
 
@@ -144,7 +144,7 @@ the release notes, and check where it was built with the [GitHub CLI](https://cl
 
 ## Privacy
 
-JellyCtrl talks only to your own Jellyfin servers; to find them it sends a short broadcast on your own network. Sign-ins are kept in the phone's keyring; it has no analytics and writes no log files unless you turn on **Save playback diagnostics** in Settings (technical playback facts only, kept on the phone).
+JellyCtrl talks only to your own Jellyfin servers; to find them it sends a short broadcast on your own network. Sign-ins are kept encrypted, with a key in the phone's keyring. It has no analytics and writes no log files unless you turn on **Save playback diagnostics** in Settings (technical playback facts only, kept on the phone).
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Security

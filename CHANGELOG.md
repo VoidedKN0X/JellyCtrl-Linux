@@ -34,7 +34,7 @@ Tested on a PC with the phone's system and a made-up server: 60 pages, menus and
 
 ## v1.0.30 (2026-12-30)
 
-in the Live TV guide a channel with a long name made the page wider than the screen. The name now goes over up to three lines.
+**Fixed:** in the Live TV guide a channel with a long name made the page wider than the screen. The name now goes over up to three lines.
 
 **Fixed:** with large text in German, the buttons of the sheet where you choose a folder for a library were partly off the screen.
 
@@ -85,7 +85,7 @@ Leaving Settings while JellyCtrl asked for your finger could still turn fingerpr
 
 ## v1.0.24 (2026-12-27)
 
-- When Jellyfin refuses your sign-in, the app no longer sends the same sign-in again and again by itself. The page says so, and it is sent again after "Retry", a new sign-in or when you open the app again. A page of a Wi-Fi network or a proxy in between doesn't count as a refusal: then it just goes on trying.
+**Better:** - When Jellyfin refuses your sign-in, the app no longer sends the same sign-in again and again by itself. The page says so, and it is sent again after "Retry", a new sign-in or when you open the app again. A page of a Wi-Fi network or a proxy in between doesn't count as a refusal: then it just goes on trying.
 - Films you watch without a connection: when you watched further on another device meanwhile, that newer place stays. A song you heard to its end counts as heard, also when you play it again later. A film paused here doesn't replace what you watched elsewhere after that.
 - "Repeat one" ends when you start another album, playlist or song. For another song from the same list it stays on.
 - A setting that can't be saved, for example because the storage is full, is said instead of being lost without a word.
@@ -147,7 +147,7 @@ The server is told where you are once for a jump, for pause and play, and every 
 
 ## v1.0.20 (2026-12-25)
 
-after a damaged download list, files could stay behind in the downloads folder without the app showing them. Downloads now lists how many there are and how much space they take, and removes them only when you say so. Haptic feedback in the same places as the Android version; it follows the phone's own feedback setting.
+**New:** after a damaged download list, files could stay behind in the downloads folder without the app showing them. Downloads now lists how many there are and how much space they take, and removes them only when you say so. Haptic feedback in the same places as the Android version; it follows the phone's own feedback setting.
 
 **Fixed:** the app no longer waits for a sound service that doesn't answer. A sign-in is never saved unencrypted when the key in the keyring can't be used; it is saved again later. Changing the playback speed no longer jumps back a little. The keys of the PIN page no longer move when a message appears.
 
@@ -155,7 +155,7 @@ Tested on a Fairphone 6 with a stand-in server and made-up media: removing lefto
 
 ## v1.0.19 (2026-12-25)
 
-When a file of JellyCtrl can't be read (accounts, downloads, settings, the app lock's own file), a copy of it is kept first, JellyCtrl goes on with what could be read and says so once, and the app lock stays on. Signing out now only counts when it is really saved on the phone: if that isn't possible, JellyCtrl says that you are still signed in, and the account stays. When you sign out of the last account, the kept copies of a damaged account list go too. When the server sends a change on to another address, JellyCtrl no longer takes that for done: it says that the change wasn't carried out and to check the server address. Seen on a Fairphone 6 with made-up accounts and a test server: the update with an app PIN set, damaged files with the message about them, signing out refused while nothing could be saved, and signing out of the last account with a kept copy there. The changes sent on to another address, and a damaged account list together with a kept playback position, were only tried in automatic tests. Fingerprint unlock and a real Jellyfin server were not tried.
+**Fixed:** When a file of JellyCtrl can't be read (accounts, downloads, settings, the app lock's own file), a copy of it is kept first, JellyCtrl goes on with what could be read and says so once, and the app lock stays on. Signing out now only counts when it is really saved on the phone: if that isn't possible, JellyCtrl says that you are still signed in, and the account stays. When you sign out of the last account, the kept copies of a damaged account list go too. When the server sends a change on to another address, JellyCtrl no longer takes that for done: it says that the change wasn't carried out and to check the server address. Seen on a Fairphone 6 with made-up accounts and a test server: the update with an app PIN set, damaged files with the message about them, signing out refused while nothing could be saved, and signing out of the last account with a kept copy there. The changes sent on to another address, and a damaged account list together with a kept playback position, were only tried in automatic tests. Fingerprint unlock and a real Jellyfin server were not tried.
 
 ## v1.0.18 (2026-12-24)
 
@@ -174,7 +174,7 @@ Fixed: the wait after wrong PINs goes on while the app is closed, and doesn't st
 
 ## v1.0.16 (2026-12-24)
 
-swipe up or down on the left half of the player for the screen's brightness; your phone's own brightness comes back when you leave the player. Pull down to refresh now also works on a short or empty home screen.
+**New:** swipe up or down on the left half of the player for the screen's brightness; your phone's own brightness comes back when you leave the player. Pull down to refresh now also works on a short or empty home screen.
 
 ## v1.0.15 (2026-12-23)
 
