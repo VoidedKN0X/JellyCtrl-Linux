@@ -749,6 +749,10 @@ fn refresh_position(ui: &Ui, p: &Player) {
         let cur = chapters.iter().rposition(|c| ticks_to_ms(c.start_position_ticks) <= shown).unwrap_or(0);
         let name = chapters[cur].name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| f("Chapter {a0}", &[("a0", &(cur + 1))]));
         ui.chapter.set_label(&name);
+        // (A long name, or large text, made the whole page wider than the screen.)
+        if let Some(l) = ui.chapter.child().and_downcast::<gtk::Label>() {
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        }
         ui.next_chapter.set_sensitive(cur + 1 < chapters.len());
     }
     if ui.up_next.is_visible() {
@@ -883,7 +887,7 @@ fn sheet(p: &Rc<Player>, title: &str, content: &gtk::Box) -> adw::Dialog {
     content.set_margin_bottom(18);
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(620).child(content).build();
     let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.add_top_bar(&widgets::sheet_bar(title));
     tv.set_content(Some(&sc));
     d.set_child(Some(&tv));
     if let Some(ui) = ui_of_player(p) {
@@ -906,6 +910,8 @@ fn ui_of_player(_p: &Rc<Player>) -> Option<Rc<Ui>> {
 
 fn header(text: &str) -> gtk::Label {
     let l = widgets::label(text);
+    l.set_ellipsize(gtk::pango::EllipsizeMode::None);
+    l.set_wrap(true);
     l.set_margin_top(14);
     l.set_margin_bottom(8);
     l.set_margin_start(10);

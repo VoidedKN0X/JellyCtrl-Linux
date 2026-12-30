@@ -1025,7 +1025,9 @@ fn track_list(win: &Window, c: &Client, d: &Detail, body: &gtk::Box, reload: Rc<
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         row.add_css_class("track-row");
         if is_playlist {
-            row.append(&images::deferring(|| images::art(c.primary_image(track, 120).as_deref(), 44, 44, None, "track-thumb")));
+            let thumb = images::deferring(|| images::art(c.primary_image(track, 120).as_deref(), 44, 44, None, "track-thumb"));
+            thumb.set_valign(gtk::Align::Center);
+            row.append(&thumb);
         } else {
             let n = gtk::Label::builder().label(format!("{:02}", track.index_number.unwrap_or(i as i32 + 1))).css_classes(["mono", "dim-label"]).width_chars(3).xalign(0.0).build();
             if is_playing {

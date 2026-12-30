@@ -1,4 +1,5 @@
 {
+"Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Votre connexion à {server} n'est plus dans le trousseau de ce téléphone. Reconnectez-vous.",
 "JPEG XL pictures can't be shown": "Les images JPEG XL ne peuvent pas être affichées",
 "The subtitles couldn't be loaded. Choose them again to try once more.": "Impossible de charger les sous-titres. Choisissez-les de nouveau pour réessayer.",
 "What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Ce que ce téléphone gardait pour vérifier votre code a disparu : aucun code ne peut plus être vérifié. Votre code n'est pas faux. « Code PIN oublié ? » permet de recommencer.",
@@ -797,6 +798,7 @@
 "Saved sign-ins: an account may be missing. Sign in to it again.": "Connexions enregistrées : un compte peut manquer. Reconnectez-vous à celui-ci.",
 "Downloads: some may be missing in the list.": "Téléchargements : il peut en manquer dans la liste.",
 "What you watched offline: some positions may not reach the server.": "Ce que vous avez regardé hors ligne : certaines positions n'arriveront peut-être pas au serveur.",
+"This phone's keyring isn't answering, and it keeps the key to your download list. Nothing is lost: JellyCtrl goes on by itself when the keyring answers.": "Le trousseau de clés de ce téléphone ne répond pas, or il garde la clé de la liste de vos téléchargements. Rien n'est perdu : JellyCtrl reprend dès que le trousseau répond.",
 "Waiting for the keyring": "En attente du trousseau",
 "It isn't clear whether the app lock is on, because its file couldn't be read. This phone's keyring knows, and JellyCtrl goes on by itself as soon as it answers.": "Impossible de savoir si le verrouillage de l'appli est activé, car son fichier n'a pas pu être lu. Le trousseau de ce téléphone le sait, et JellyCtrl continue tout seul dès qu'il répond.",
 "Unlocked, but this couldn't be saved. Is this phone's storage full?": "Déverrouillé, mais cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",

@@ -1,4 +1,5 @@
 {
+"Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Je aanmelding bij {server} staat niet meer in de sleutelbos van deze telefoon. Meld je opnieuw aan.",
 "JPEG XL pictures can't be shown": "JPEG XL-afbeeldingen kunnen niet getoond worden",
 "The subtitles couldn't be loaded. Choose them again to try once more.": "De ondertitels konden niet geladen worden. Kies ze opnieuw om het nog eens te proberen.",
 "What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Wat deze telefoon bewaarde om je pincode mee te controleren is weg, dus geen enkele pincode kan nog worden gecontroleerd. Je pincode is niet fout. Met \"Pincode vergeten?\" begin je opnieuw.",
@@ -797,6 +798,7 @@
 "Saved sign-ins: an account may be missing. Sign in to it again.": "Opgeslagen aanmeldingen: er kan een account ontbreken. Meld je daar opnieuw bij aan.",
 "Downloads: some may be missing in the list.": "Downloads: er kunnen er in de lijst ontbreken.",
 "What you watched offline: some positions may not reach the server.": "Wat je offline hebt bekeken: sommige posities komen misschien niet op de server.",
+"This phone's keyring isn't answering, and it keeps the key to your download list. Nothing is lost: JellyCtrl goes on by itself when the keyring answers.": "De sleutelbos van deze telefoon antwoordt niet, en die bewaart de sleutel van de lijst van je downloads. Er is niets verloren: JellyCtrl gaat vanzelf verder als de sleutelbos antwoordt.",
 "Waiting for the keyring": "Wachten op de sleutelbos",
 "It isn't clear whether the app lock is on, because its file couldn't be read. This phone's keyring knows, and JellyCtrl goes on by itself as soon as it answers.": "Het is niet duidelijk of de app-vergrendeling aanstaat, omdat het bestand ervan niet gelezen kon worden. De sleutelbos van deze telefoon weet het, en JellyCtrl gaat vanzelf verder zodra die antwoordt.",
 "Unlocked, but this couldn't be saved. Is this phone's storage full?": "Ontgrendeld, maar dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",

@@ -263,6 +263,13 @@ pub fn art(url: Option<&str>, width: i32, height: i32, placeholder: Option<&str>
     if width > 0 || height > 0 {
         o.set_size_request(width, height);
     }
+    if height > 0 {
+        // (Its own size, also where there is room left: on a page with little on it a picture filled the rest of the page.)
+        o.set_vexpand(false);
+    }
+    if width > 0 {
+        o.set_hexpand(false);
+    }
     let ph = gtk::Box::builder().css_classes(["art-placeholder"]).hexpand(true).vexpand(true).build();
     match placeholder {
         Some(text) if !text.is_empty() => {

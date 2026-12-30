@@ -115,7 +115,7 @@ fn options_sheet(win: &Window, item: &Item) {
     }
     body.append(&list);
     let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.add_top_bar(&widgets::sheet_bar(&d.title()));
     tv.set_content(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&body).build()));
     d.set_child(Some(&tv));
     d.present(Some(win.widget()));
@@ -285,6 +285,18 @@ fn row(win: &Window, e: &Entry, wifi_only: bool) -> gtk::ListBoxRow {
     r
 }
 
+/// The keyring doesn't answer, so nothing is known about the list: no "Start empty" here.
+fn silent_view() -> gtk::Widget {
+    widgets::empty_with_button(
+        "system-lock-screen-symbolic",
+        t("Waiting for the keyring"),
+        Some(t("This phone's keyring isn't answering, and it keeps the key to your download list. Nothing is lost: JellyCtrl goes on by itself when the keyring answers.")),
+        t("Try again"),
+        || rt::spawn_local(downloads::retry_unreadable()),
+    )
+    .upcast()
+}
+
 /// "Can't open your downloads", with Try again and Start empty.
 fn unreadable_view(win: &Window) -> gtk::Widget {
     let s = widgets::empty_with_button(
@@ -297,6 +309,7 @@ fn unreadable_view(win: &Window) -> gtk::Widget {
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     col.append(&s);
     let empty = gtk::Button::builder().label(t("Start empty")).css_classes(["flat", "dim-label"]).halign(gtk::Align::Center).margin_bottom(16).build();
+    crate::ui::fit::button(&empty);
     let w = win.clone();
     empty.connect_clicked(move |_| {
         let d = adw::AlertDialog::new(
@@ -350,6 +363,7 @@ pub fn open(win: &Window) {
     stack.add_named(&widgets::scroll(&col), Some("list"));
     stack.add_named(&widgets::empty("folder-download-symbolic", t("Nothing downloaded"), Some(t("Download a film, an episode, a whole season or an album to watch it without a connection."))), Some("empty"));
     stack.add_named(&unreadable_view(win), Some("unreadable"));
+    stack.add_named(&silent_view(), Some("silent"));
     type Sig = Vec<(String, Status, i64, usize, bool)>;
     let last: Rc<RefCell<Sig>> = Rc::new(RefCell::new(vec![]));
     let fill = {
@@ -361,7 +375,7 @@ pub fn open(win: &Window) {
             }
             if downloads::unreadable() {
                 used.set_visible(false);
-                stack.set_visible_child_name("unreadable");
+                stack.set_visible_child_name(if downloads::silent() { "silent" } else { "unreadable" });
                 return;
             }
             let mut entries = downloads::entries();

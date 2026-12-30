@@ -34,7 +34,7 @@ use crate::rt;
 use crate::ui::window::Window;
 use hand::Hand;
 
-pub use ui::{mini_player, open_now_playing, open_panel};
+pub use ui::{mini_height, mini_player, open_now_playing, open_panel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Repeat {

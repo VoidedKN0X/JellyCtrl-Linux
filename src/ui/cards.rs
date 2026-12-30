@@ -164,7 +164,8 @@ pub fn item_row(
         let sub = subtitle_of.and_then(|f| f(it));
         // The first few load now; the rest once the row is scrolled near them (as Android's LazyRow).
         let card = if n < 6 { poster_card(win, client, it, width, landscape, sub, long) } else { images::deferring(|| poster_card(win, client, it, width, landscape, sub, long)) };
-        strip.append(&card);
+        // (Never wider than its picture is meant to be: in large text a long title widened the card, and the row then came out too low for the title.)
+        strip.append(&adw::Clamp::builder().maximum_size(width).tightening_threshold(width).unit(adw::LengthUnit::Px).child(&card).build());
     }
     // (A title of two lines in large text was cut a little at the bottom.)
     strip.set_margin_bottom(if crate::ui::widgets::large_text() { 8 } else { 0 });

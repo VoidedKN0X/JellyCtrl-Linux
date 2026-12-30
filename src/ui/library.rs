@@ -44,6 +44,7 @@ pub fn libraries_tab(win: &Window) -> gtk::Widget {
         },
         move |views: Vec<Item>| content(&w, views),
     );
+    loader.in_tab.set(true);
     // Refresh when the account changes or the tab is pulled down.
     let l2 = loader.clone();
     accounts::watch(&loader.stack, move || l2.reload());
@@ -52,7 +53,7 @@ pub fn libraries_tab(win: &Window) -> gtk::Widget {
 
 fn content(win: &Window, views: Vec<Item>) -> gtk::Widget {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.set_margin_bottom(32 + widgets::BOTTOM_CLEARANCE);
+    widgets::clear_of_bars(&body, 32);
     let head = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let l = widgets::label(&p("{n} library", "{n} libraries", views.len() as i64, &[]));
     l.set_margin_start(GUTTER);

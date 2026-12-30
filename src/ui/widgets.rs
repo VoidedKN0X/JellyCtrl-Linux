@@ -15,7 +15,39 @@ use crate::rt;
 use crate::ui::window::Window;
 
 /// Space under a tab's content for the floating tab bar.
-pub const BOTTOM_CLEARANCE: i32 = 88;
+const BOTTOM_CLEARANCE: i32 = 88;
+
+/// The room under a tab's content: `extra`, the floating tab bar, and the mini player while there is one (it lay on the last row).
+pub fn clear_of_bars(body: &gtk::Box, extra: i32) {
+    let weak = body.downgrade();
+    let set = move |playing: bool| {
+        if let Some(b) = weak.upgrade() {
+            b.set_margin_bottom(extra + BOTTOM_CLEARANCE + if playing { crate::music::mini_height() + 8 } else { 0 });
+        }
+    };
+    set(crate::music::state().has_media());
+    crate::music::watch(body, move |s| set(s.has_media()));
+}
+
+/// An [empty] or [error_view] on a tab: its last line and its buttons can be scrolled out from under the floating bars.
+pub fn above_bars(p: adw::StatusPage) -> adw::StatusPage {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    if let Some(c) = p.child() {
+        p.set_child(None::<&gtk::Widget>);
+        b.append(&c);
+    }
+    clear_of_bars(&b, -24);
+    p.set_child(Some(&b));
+    p
+}
+
+/// The top bar of a sheet. A title that doesn't fit on one line (large text, a long name) wraps instead of being cut off.
+pub fn sheet_bar(title: &str) -> adw::HeaderBar {
+    let l = gtk::Label::builder().label(title).max_width_chars(40).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["title"]).valign(gtk::Align::Center).build();
+    let holder = title_slot::Slot::default();
+    l.set_parent(&holder);
+    adw::HeaderBar::builder().title_widget(&holder).build()
+}
 
 // ---------------------------------------------------------------- pages
 
@@ -84,6 +116,147 @@ mod title_slot {
     }
 }
 
+/// Smaller letters when the widest word of `l` is wider than `room`.
+pub fn word_fits(l: &gtk::Label, room: i32) {
+    l.set_attributes(None);
+    l.set_wrap_mode(gtk::pango::WrapMode::Word);
+    let mut scale = 1.0;
+    for _ in 0..3 {
+        let word = l.measure(gtk::Orientation::Horizontal, -1).0;
+        if word <= room || room <= 0 {
+            break;
+        }
+        scale = f64::max(scale * room as f64 / word as f64 * 0.98, 0.65);
+        let small = gtk::pango::AttrList::new();
+        small.insert(gtk::pango::AttrFloat::new_scale(scale));
+        l.set_attributes(Some(&small));
+    }
+    l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+}
+
+/// The name in the tab bar's pill: smaller letters when the bar, with the icons beside it, would be wider than the window.
+pub fn tab_fits(bar: &gtk::Box, name: &gtk::Label) {
+    let bar = bar.downgrade();
+    crate::ui::fit::when_sized(name, move |l, width| {
+        let Some(bar) = bar.upgrade() else { return };
+        l.set_attributes(None);
+        l.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        let wide = |w: &gtk::Widget| w.measure(gtk::Orientation::Horizontal, -1).0;
+        word_fits(l, width - 52 - (wide(bar.upcast_ref()) - wide(l.upcast_ref())));
+        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    });
+}
+
+/// At large text, a long name of a field stands above it, with as many lines as it needs: the row for it, to be added
+/// before the field's own.
+pub fn name_above(e: &impl IsA<adw::EntryRow>) -> gtk::ListBoxRow {
+    let e: &adw::EntryRow = e.as_ref();
+    let name = text(&e.title(), &["dim-label"]);
+    name.set_use_markup(e.uses_markup());
+    name.set_margin_top(10);
+    name.set_margin_start(12);
+    name.set_margin_end(12);
+    let row: &gtk::ListBoxRow = e.upcast_ref();
+    row.update_property(&[gtk::accessible::Property::Label(&name.text())]);
+    e.set_title("");
+    gtk::ListBoxRow::builder().child(&name).activatable(false).selectable(false).focusable(false).build()
+}
+
+/// The name of a field gets smaller letters when it is wider than the field.
+pub fn name_fits(e: &impl IsA<adw::EntryRow>) {
+    fn names(w: &gtk::Widget, title: &str, found: &mut Vec<gtk::Label>) {
+        let mut c = w.first_child();
+        while let Some(ch) = c {
+            match ch.downcast_ref::<gtk::Label>() {
+                Some(l) if l.text() == title => found.push(l.clone()),
+                _ => names(&ch, title, found),
+            }
+            c = ch.next_sibling();
+        }
+    }
+    let mut found = vec![];
+    let e: &adw::EntryRow = e.as_ref();
+    names(e.upcast_ref(), &e.title(), &mut found);
+    for l in found {
+        crate::ui::fit::when_sized(&l, |l, _| {
+            let l = l.clone();
+            glib::idle_add_local_once(move || {
+                // (The pencil stands in the same box: the typed text has the room beside it, and so has the name.)
+                let text = l.parent().and_then(|p| std::iter::successors(p.first_child(), |c| c.next_sibling()).find(|c| c.is::<gtk::Text>()));
+                let room = text.or(l.parent()).map_or(0, |w| w.width());
+                l.set_attributes(None);
+                l.set_ellipsize(gtk::pango::EllipsizeMode::None);
+                let whole = l.measure(gtk::Orientation::Horizontal, -1).1;
+                l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                if room > 0 && whole > room {
+                    let small = gtk::pango::AttrList::new();
+                    small.insert(gtk::pango::AttrFloat::new_scale(f64::max(room as f64 / whole as f64 * 0.97, 0.65)));
+                    l.set_attributes(Some(&small));
+                }
+            });
+        });
+    }
+}
+
+/// The title of a top bar: up to three lines at large text, two else, then "…". A word that alone is wider than the room
+/// the buttons leave gets smaller letters first, and breaks only when they'd be too small. `bar`: what stands in the bar.
+fn title_fits(title: &gtk::Label, bar: &adw::HeaderBar) {
+    fn fit(l: &gtk::Label, room: i32) {
+        use gtk::pango::{AttrFloat, AttrList, EllipsizeMode, WrapMode};
+        l.set_attributes(None);
+        if room <= 0 {
+            return;
+        }
+        l.set_lines(if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304) { 3 } else { 2 });
+        l.set_ellipsize(EllipsizeMode::None);
+        l.set_wrap_mode(WrapMode::Word);
+        let mut scale = 1.0;
+        for _ in 0..3 {
+            let word = l.measure(gtk::Orientation::Horizontal, -1).0;
+            if word <= room {
+                break;
+            }
+            scale = f64::max(scale * room as f64 / word as f64 * 0.98, 0.65);
+            let small = AttrList::new();
+            small.insert(AttrFloat::new_scale(scale));
+            l.set_attributes(Some(&small));
+        }
+        l.set_wrap_mode(WrapMode::WordChar);
+        l.set_ellipsize(EllipsizeMode::End);
+    }
+    // (The bar's own padding, and the gaps between what stands in it.)
+    fn beside(l: &gtk::Label, bar: &adw::HeaderBar) -> i32 {
+        fn walk(w: &gtk::Widget, title: &gtk::Widget) -> i32 {
+            if w == title || !w.is_visible() {
+                return 0;
+            }
+            if w.is::<gtk::Button>() || w.is::<gtk::MenuButton>() {
+                return w.measure(gtk::Orientation::Horizontal, -1).1 + 7;
+            }
+            let (mut sum, mut c) = (0, w.first_child());
+            while let Some(x) = c {
+                sum += walk(&x, title);
+                c = x.next_sibling();
+            }
+            sum
+        }
+        walk(bar.upcast_ref(), l.upcast_ref()) + 40
+    }
+    let b = bar.downgrade();
+    let again = move |l: &gtk::Label, width: i32| {
+        if let Some(b) = b.upgrade().filter(|_| width > 0) {
+            fit(l, width - beside(l, &b));
+        }
+    };
+    let b2 = again.clone();
+    crate::ui::fit::when_sized(title, move |l, width| again(l, width));
+    title.connect_label_notify(move |l| {
+        if l.is_mapped() {
+            b2(l, l.root().map_or(0, |r| r.width()));
+        }
+    });
+}
+
 /// The top bar of a pushed screen (CtrlSubTopBar): a 44 square back button with a thin edge, then
 /// the title in bold on the left; actions go on the right (pack_end). The back button hides on the
 /// first page (nothing to go back to).
@@ -93,10 +266,11 @@ pub fn back_bar(title: &str) -> adw::HeaderBar {
     let back = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(t("Back")).css_classes(["square-button"]).valign(gtk::Align::Center).action_name("navigation.pop").build();
     hb.pack_start(&back);
     if !title.is_empty() {
-        let tl = gtk::Label::builder().label(title).xalign(0.0).max_width_chars(26 * 98304 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304)).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-title"]).valign(gtk::Align::Center).build();
+        let tl = gtk::Label::builder().label(title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-title"]).valign(gtk::Align::Center).build();
         let holder = title_slot::Slot::default();
         tl.set_parent(&holder);
         hb.pack_start(&holder);
+        title_fits(&tl, &hb);
     }
     hb.connect_map(move |hb| {
         let page = hb.ancestor(adw::NavigationPage::static_type()).and_downcast::<adw::NavigationPage>();
@@ -155,6 +329,10 @@ impl Group {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let title_l = label(title.unwrap_or(""));
         title_l.add_css_class("group-title");
+        title_l.set_wrap(true);
+        title_l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        title_l.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
+        title_l.set_lines(3);
         title_l.set_visible(title.is_some());
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
         list.add_css_class("group-body");
@@ -314,7 +492,7 @@ pub fn choose<T: Clone + PartialEq + 'static>(win: &Window, title: &str, body: O
     body_box.append(&list);
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(560).child(&body_box).build();
     let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.add_top_bar(&sheet_bar(title));
     tv.set_content(Some(&sc));
     d.set_child(Some(&tv));
     d.present(Some(win.widget()));
@@ -401,6 +579,7 @@ pub fn as_tall_as_text(p: adw::StatusPage) -> adw::StatusPage {
 pub fn empty_with_button(icon: &str, title: &str, body: Option<&str>, button: &str, on: impl Fn() + 'static) -> adw::StatusPage {
     let s = empty(icon, title, body);
     let b = gtk::Button::builder().label(button).halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
+    crate::ui::fit::button(&b);
     b.connect_clicked(move |_| on());
     s.set_child(Some(&b));
     s
@@ -429,6 +608,7 @@ pub fn error_view(err: &anyhow::Error, retry: impl Fn() + 'static) -> adw::Statu
             page.set_child(None::<&gtk::Widget>);
             let both = gtk::Box::new(gtk::Orientation::Vertical, 10);
             let again = gtk::Button::builder().label(t("Sign in again")).halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
+            crate::ui::fit::button(&again);
             again.connect_clicked(|_| {
                 if let Some(w) = crate::ui::window::Window::current() {
                     crate::ui::signin::open_add(&w);
@@ -450,6 +630,8 @@ pub struct Loader<T: Send + 'static> {
     load: Rc<dyn Fn() -> std::pin::Pin<Box<dyn Future<Output = anyhow::Result<T>> + Send>>>,
     show: Rc<dyn Fn(T) -> gtk::Widget>,
     quiet: std::cell::Cell<bool>,
+    /// The content of a tab: the floating bars lie over it.
+    pub in_tab: std::cell::Cell<bool>,
 }
 
 impl<T: Send + 'static> Loader<T> {
@@ -461,7 +643,7 @@ impl<T: Send + 'static> Loader<T> {
     {
         let stack = gtk::Stack::builder().vhomogeneous(false).vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
         stack.add_named(&loading(), Some("loading"));
-        let me = Rc::new(Self { stack, load: Rc::new(move || Box::pin(load())), show: Rc::new(show), quiet: std::cell::Cell::new(false) });
+        let me = Rc::new(Self { stack, load: Rc::new(move || Box::pin(load())), show: Rc::new(show), quiet: std::cell::Cell::new(false), in_tab: std::cell::Cell::new(false) });
         me.reload();
         me
     }
@@ -494,6 +676,7 @@ impl<T: Send + 'static> Loader<T> {
                     }
                     let m2 = me.clone();
                     let v = error_view(&e, move || m2.reload());
+                    let v = if me.in_tab.get() { above_bars(v) } else { v };
                     me.stack.add_named(&v, Some("error"));
                     me.stack.set_visible_child_name("error");
                 }

@@ -1,4 +1,5 @@
 {
+"Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Deine Anmeldung bei {server} ist nicht mehr im Schlüsselbund dieses Handys. Melde dich neu an.",
 "JPEG XL pictures can't be shown": "JPEG-XL-Bilder können nicht angezeigt werden",
 "The subtitles couldn't be loaded. Choose them again to try once more.": "Die Untertitel konnten nicht geladen werden. Wähle sie noch einmal aus, um es erneut zu versuchen.",
 "What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Was dieses Telefon zum Prüfen deiner PIN aufbewahrt hat, ist weg, daher kann keine PIN mehr geprüft werden. Deine PIN ist nicht falsch. Mit „PIN vergessen?“ fängst du neu an.",
@@ -236,7 +237,7 @@
 "Hide in screenshots": "In Screenshots ausblenden",
 "Hide watched items in New": "Gesehenes in Neu ausblenden",
 "Home": "Start",
-"Home screen": "Startbildschirm",
+"Home screen": "Startbild­schirm",
 "Home videos & photos": "Heimvideos und Fotos",
 "In \"{a0}\"": "In „{a0}“",
 "In progress": "Begonnen",
@@ -797,6 +798,7 @@
 "Saved sign-ins: an account may be missing. Sign in to it again.": "Gespeicherte Anmeldungen: Ein Konto kann fehlen. Melde dich dort erneut an.",
 "Downloads: some may be missing in the list.": "Downloads: In der Liste können einige fehlen.",
 "What you watched offline: some positions may not reach the server.": "Was du offline angesehen hast: Einige Positionen erreichen den Server vielleicht nicht.",
+"This phone's keyring isn't answering, and it keeps the key to your download list. Nothing is lost: JellyCtrl goes on by itself when the keyring answers.": "Der Schlüsselbund dieses Telefons antwortet nicht, und er verwahrt den Schlüssel zu der Liste deiner Downloads. Nichts ist verloren: JellyCtrl macht von selbst weiter, sobald der Schlüsselbund antwortet.",
 "Waiting for the keyring": "Warten auf den Schlüsselbund",
 "It isn't clear whether the app lock is on, because its file couldn't be read. This phone's keyring knows, and JellyCtrl goes on by itself as soon as it answers.": "Es ist unklar, ob die App-Sperre an ist, weil ihre Datei nicht gelesen werden konnte. Der Schlüsselbund dieses Telefons weiß es, und JellyCtrl macht von selbst weiter, sobald er antwortet.",
 "Unlocked, but this couldn't be saved. Is this phone's storage full?": "Entsperrt, aber das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",

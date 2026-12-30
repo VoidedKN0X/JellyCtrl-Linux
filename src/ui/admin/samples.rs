@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 use super::{Dash, Reload, page};
 use crate::api::admin::*;
 
-use crate::ui::widgets;
 use crate::ui::window::Window;
 
 fn de<T: serde::de::DeserializeOwned>(v: Value) -> T {
@@ -111,6 +110,5 @@ pub fn open(win: &Window, which: &str) {
     };
     let raw = which == "sample-log";
     let (pg, _) = page(title, &w, raw);
-    let _ = widgets::BOTTOM_CLEARANCE;
     win.push(&pg);
 }

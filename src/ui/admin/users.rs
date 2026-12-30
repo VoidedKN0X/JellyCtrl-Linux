@@ -139,6 +139,7 @@ pub(super) fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFo
     let g = Group::new(None);
     g.root.set_margin_top(0);
     let name = adw::EntryRow::builder().title(t("Name")).text(&original_name).build();
+    crate::ui::widgets::name_fits(&name);
     g.add(&name);
     body.append(&g.root);
     // (Side by side they made the page wider than the screen with large text.)
@@ -180,6 +181,7 @@ pub(super) fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFo
     }
 
     let delete = gtk::Button::builder().label(t("Delete user")).css_classes(["flat", "error-text"]).halign(gtk::Align::Start).margin_start(10).margin_top(20).build();
+    crate::ui::fit::button(&delete);
     {
         let (w, id, name, me) = (win.clone(), id.to_string(), name.clone(), body.downgrade());
         delete.connect_clicked(move |_| {

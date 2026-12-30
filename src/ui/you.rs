@@ -146,9 +146,15 @@ fn change_password(win: &Window) {
     let current = adw::PasswordEntryRow::builder().title(t("Current password")).build();
     let new = adw::PasswordEntryRow::builder().title(t("New password")).build();
     let again = adw::PasswordEntryRow::builder().title(t("New password again")).build();
-    list.append(&current);
-    list.append(&new);
-    list.append(&again);
+    for e in [&current, &new, &again] {
+        if widgets::large_text() {
+            // No room for the name in the field itself: "New password" and "New password again" looked the same.
+            list.append(&widgets::name_above(e));
+        } else {
+            widgets::name_fits(e);
+        }
+        list.append(e);
+    }
     let error = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["error-text"]).visible(false).margin_top(8).build();
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     b.append(&list);
@@ -160,6 +166,7 @@ fn change_password(win: &Window) {
     let (w2, d2) = (win.clone(), d.clone());
     // A button of its own, so a mistake keeps the dialog open with the reason.
     let go = gtk::Button::builder().label(t("Change password")).css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).margin_top(12).build();
+    crate::ui::fit::button(&go);
     b.append(&go);
     go.connect_clicked(move |_| {
         if busy.get() {
@@ -200,6 +207,7 @@ pub fn quick_connect(win: &Window) {
     body.set_margin_start(20);
     body.set_margin_end(20);
     body.set_margin_top(16);
+    body.set_margin_bottom(24);
     body.append(&widgets::text(t("On the other device, choose Quick Connect when signing in. Type the six-digit code it shows and it signs in as you."), &["dim-label"]));
     body.append(&widgets::text(
         if acc.is_admin {

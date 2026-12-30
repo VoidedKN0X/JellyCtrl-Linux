@@ -3,7 +3,6 @@
 //! the Home screen, watching, the player, subtitle look, audio and subtitle languages (saved to
 //! your Jellyfin account), music and downloads, and the settings backup.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;

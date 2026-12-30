@@ -105,13 +105,13 @@ pub fn tab(win: &Window) -> gtk::Widget {
                     Err(e) => {
                         let s = stack.clone();
                         let w2 = win.clone();
-                        widgets::error_view(&e, move || {
+                        widgets::above_bars(widgets::error_view(&e, move || {
                             let _ = &s;
                             if let Some(r) = RELOAD.with(|r| r.borrow().clone()) {
                                 r(false);
                             }
                             let _ = &w2;
-                        })
+                        }))
                         .upcast()
                     }
                 };
@@ -160,10 +160,10 @@ pub fn refresh() {
 fn content(win: &Window, client: &Client, d: HomeData) -> gtk::Widget {
     if d.views.is_empty() {
         // It can be pulled too: an admin may have given access meanwhile.
-        return pullable(&widgets::empty("folder-videos-symbolic", t("No libraries yet"), Some(t("This account can't see any libraries. An admin can give access in the server dashboard."))));
+        return pullable(&widgets::above_bars(widgets::empty("folder-videos-symbolic", t("No libraries yet"), Some(t("This account can't see any libraries. An admin can give access in the server dashboard.")))));
     }
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.set_margin_bottom(32 + widgets::BOTTOM_CLEARANCE);
+    widgets::clear_of_bars(&body, 32);
     let sections = prefs::load().home_shown();
     for s in &sections {
         let w: Option<gtk::Widget> = match s.as_str() {

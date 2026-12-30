@@ -77,6 +77,11 @@ impl Sealed {
         self.unsaved.load(Ordering::SeqCst)
     }
 
+    /// There is something to write, once the file has been read.
+    pub fn write_later(&self) {
+        self.unsaved.store(true, Ordering::SeqCst);
+    }
+
     /// Writes `plain`, encrypted when there's a data key. Nothing is written while unreadable.
     pub fn write(&self, plain: &[u8]) -> bool {
         let ok = self.put(plain);
@@ -136,6 +141,8 @@ mod tests {
         // It answers: the key is gone, or the list is back.
         assert!(matches!(s.read(&Ok(None)), Read::Unreadable) && s.unreadable && !s.silent);
         assert!(matches!(s.read(&Ok(Some(k))), Read::Ok(b) if b == b"[1]") && !s.unreadable && !s.silent);
+        // A key that is there but doesn't fit.
+        assert!(matches!(s.read(&Ok(Some([8; 32]))), Read::Unreadable) && s.unreadable && !s.silent);
         // No file is no file, whatever the keyring says.
         assert!(matches!(Sealed::new(dir.join("none.json")).read(&Err(())), Read::Missing));
         let _ = std::fs::remove_dir_all(&dir);

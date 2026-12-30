@@ -134,6 +134,11 @@ pub fn mini_player(_win: &Window) -> gtk::Widget {
     w
 }
 
+/// How high the mini player is (it grows with the text).
+pub fn mini_height() -> i32 {
+    MINI.with(|m| m.borrow().clone()).map_or(0, |w| w.measure(gtk::Orientation::Vertical, -1).1)
+}
+
 /// The Now playing screen.
 pub fn open_now_playing(win: &Window) {
     if win.nav().visible_page().and_then(|p| p.tag()).as_deref() == Some("now-playing") {
@@ -187,6 +192,16 @@ pub fn open_now_playing(win: &Window) {
     });
     art.add_controller(art_click);
     body.append(&aspect);
+    // On its side there is no room for the cover: it shrank to a dot above the title.
+    let cover = aspect.downgrade();
+    sc.vadjustment().connect_page_size_notify(move |a| {
+        let (cover, room) = (cover.clone(), a.page_size() >= 480.0);
+        glib::idle_add_local_once(move || {
+            if let Some(c) = cover.upgrade() {
+                c.set_visible(room);
+            }
+        });
+    });
     let title = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).margin_top(24).build();
     let artist = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label"]).build();
     body.append(&title);
@@ -294,7 +309,7 @@ pub fn open_now_playing(win: &Window) {
 fn sheet(win: &Window, title: &str, content: &impl IsA<gtk::Widget>) -> adw::Dialog {
     let d = adw::Dialog::builder().title(title).content_width(440).content_height(560).build();
     let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.add_top_bar(&widgets::sheet_bar(title));
     tv.set_content(Some(content));
     d.set_child(Some(&tv));
     d.present(Some(win.widget()));

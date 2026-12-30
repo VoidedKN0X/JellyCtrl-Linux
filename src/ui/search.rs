@@ -46,7 +46,7 @@ pub fn tab(win: &Window) -> gtk::Widget {
     let entry = gtk::SearchEntry::builder().placeholder_text(t("Films, shows, music, people")).margin_start(GUTTER).margin_end(GUTTER).margin_bottom(6).css_classes(["search-field"]).build();
     col.append(&entry);
     let stack = gtk::Stack::builder().vhomogeneous(false).vexpand(true).transition_type(gtk::StackTransitionType::Crossfade).build();
-    stack.add_named(&widgets::empty("system-search-symbolic", t("Find anything on your server"), Some(t("Start typing a title, actor, artist or song."))), Some("idle"));
+    stack.add_named(&widgets::above_bars(widgets::empty("system-search-symbolic", t("Find anything on your server"), Some(t("Start typing a title, actor, artist or song.")))), Some("idle"));
     stack.add_named(&widgets::loading(), Some("loading"));
     col.append(&stack);
     let generation = Rc::new(Cell::new(0u32));
@@ -56,10 +56,10 @@ pub fn tab(win: &Window) -> gtk::Widget {
         Rc::new(move || {
             let Some((q, results)) = last.borrow().clone() else { return };
             let w: gtk::Widget = if results.is_empty() {
-                widgets::empty("system-search-symbolic", t("No matches"), Some(&f("Nothing on your server matches \"{a0}\". Check the spelling or try fewer words.", &[("a0", &q)]))).upcast()
+                widgets::above_bars(widgets::empty("system-search-symbolic", t("No matches"), Some(&f("Nothing on your server matches \"{a0}\". Check the spelling or try fewer words.", &[("a0", &q)])))).upcast()
             } else {
                 let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-                body.set_margin_bottom(24 + widgets::BOTTOM_CLEARANCE);
+                widgets::clear_of_bars(&body, 24);
                 if let Some(client) = accounts::client() {
                     for (label, items) in &results {
                         let landscape = items.first().is_some_and(|i| matches!(i.kind(), "Episode" | "Video"));
@@ -133,7 +133,7 @@ pub fn tab(win: &Window) -> gtk::Widget {
                     render();
                 }
                 Err(e) => {
-                    let w = widgets::empty("system-search-symbolic", t("Search didn't work"), Some(&crate::ui::util::humanize(&e)));
+                    let w = widgets::above_bars(widgets::empty("system-search-symbolic", t("Search didn't work"), Some(&crate::ui::util::humanize(&e))));
                     if let Some(old) = st.child_by_name("results") {
                         st.remove(&old);
                     }

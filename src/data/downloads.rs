@@ -347,13 +347,21 @@ pub fn safe_file(name: &str) -> Option<PathBuf> {
     Some(dir().join(name))
 }
 
+// (Before the files were read, what is here isn't all there is: never written over them. [load] puts it on top.)
+
 fn save_index(s: &State) {
+    if !s.loaded {
+        return;
+    }
     if let Ok(j) = serde_json::to_vec(&s.entries) {
         s.index.write(&j);
     }
 }
 
 fn save_progress(s: &State) {
+    if !s.loaded {
+        return;
+    }
     if let Ok(j) = serde_json::to_vec(&s.pending) {
         s.progress.write(&j);
     }
@@ -385,13 +393,16 @@ pub fn progress_path() -> PathBuf {
 }
 
 fn load(s: &mut State, key: &Result<Option<[u8; 32]>, ()>) {
-    match s.index.read(key) {
+    // What was queued or watched before the files could be read (the keyring's question can be up for minutes) comes on
+    // top of what they hold, and stays here as long as they can't be read.
+    match if s.loaded && !s.index.unreadable { Read::Missing } else { s.index.read(key) } {
         Read::Ok(b) => {
+            let new = std::mem::take(&mut s.entries);
             let saved: Vec<Entry> = crate::intact::parse(s.index.path(), &b).0;
             // Anything that was mid-download when the app stopped is queued again.
             s.entries = saved
                 .into_iter()
-                .filter(|e| !e.item_id.is_empty())
+                .filter(|e| !e.item_id.is_empty() && !new.iter().any(|n| n.item_id == e.item_id))
                 .map(|mut e| {
                     if e.status == Status::Running {
                         e.status = Status::Queued;
@@ -399,8 +410,13 @@ fn load(s: &mut State, key: &Result<Option<[u8; 32]>, ()>) {
                     e
                 })
                 .collect();
+            if !new.is_empty() {
+                s.entries.extend(new);
+                s.index.write_later();
+            }
         }
-        Read::Missing | Read::Unreadable => s.entries.clear(),
+        Read::Missing if !s.entries.is_empty() && !s.loaded => s.index.write_later(),
+        Read::Missing | Read::Unreadable => {}
     }
     match s.progress.read(key) {
         Read::Ok(b) => {
@@ -408,11 +424,13 @@ fn load(s: &mut State, key: &Result<Option<[u8; 32]>, ()>) {
             let new = std::mem::take(&mut s.pending);
             s.pending = crate::intact::parse(s.progress.path(), &b).0;
             for p in new {
-                put_place(&mut s.pending, &s.arrived, p);
+                if put_place(&mut s.pending, &s.arrived, p) {
+                    s.progress.write_later();
+                }
             }
         }
-        Read::Unreadable if s.progress.silent => {}
-        _ => s.pending.clear(),
+        Read::Missing if !s.pending.is_empty() => s.progress.write_later(),
+        Read::Missing | Read::Unreadable => {}
     }
     s.loaded = true;
 }
@@ -568,8 +586,15 @@ pub fn unreadable() -> bool {
     with(|s| s.index.unreadable || s.progress.unreadable)
 }
 
-/// "Try again": reads the files once more.
+/// [unreadable] only because the keyring doesn't answer: they are read again by themselves ([worker]), and there is
+/// nothing to start empty for.
+pub fn silent() -> bool {
+    with(|s| s.index.silent || s.progress.silent)
+}
+
+/// "Try again": reads the files once more. The keyring may show its password question again.
 pub async fn retry_unreadable() {
+    crate::data::guard::ask_again();
     crate::rt::run(reload()).await;
     emit(Event::Changed);
     wake();
@@ -591,10 +616,13 @@ pub async fn start_empty() {
         tokio::task::spawn_blocking(|| {
             let key = crate::data::keys::get(crate::data::keys::DATA, false);
             with(|s| {
-                if s.index.unreadable {
+                // (What it says now counts, not what it said when the button was drawn.)
+                load(s, &key);
+                if s.index.unreadable && !s.index.silent {
                     s.index.set_aside();
+                    s.index.write_later();
                 }
-                if s.progress.unreadable {
+                if s.progress.unreadable && !s.progress.silent {
                     s.progress.set_aside();
                 }
                 load(s, &key);
@@ -1464,6 +1492,50 @@ mod tests {
 
     fn at(account: &str, item: &str, at: i64) -> PendingProgress {
         PendingProgress { account_key: account.into(), item_id: item.into(), position_ticks: at, runtime_ticks: None, at, heard: false }
+    }
+
+    #[test]
+    fn what_was_queued_before_the_list_was_read_joins_it() {
+        let d = std::env::temp_dir().join(format!("jellyctrl-late-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let e = |id: &str| Entry { item_id: id.into(), status: Status::Queued, ..Default::default() };
+        let (index, progress) = (d.join("index.json"), d.join("offline-progress.json"));
+        std::fs::write(&index, serde_json::to_vec(&vec![e("a"), e("b"), e("c")]).unwrap()).unwrap();
+        std::fs::write(&progress, serde_json::to_vec(&vec![at("me", "a", 1)]).unwrap()).unwrap();
+        let fresh = || State { entries: vec![], loaded: false, index: Sealed::new(index.clone()), pending: vec![], arrived: HashMap::new(), progress: Sealed::new(progress.clone()), current: None, clients: HashMap::new(), attempts: HashMap::new() };
+        let mut s = fresh();
+        // The keyring's question is still up.
+        s.entries.push(e("new"));
+        s.pending.push(at("me", "new", 5));
+        let before = (std::fs::read(&index).unwrap(), std::fs::read(&progress).unwrap());
+        save_index(&s);
+        save_progress(&s);
+        assert!(before == (std::fs::read(&index).unwrap(), std::fs::read(&progress).unwrap()));
+        load(&mut s, &Ok(None));
+        let ids = |s: &State| s.entries.iter().map(|e| e.item_id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&s), ["a", "b", "c", "new"]);
+        assert_eq!(s.pending.len(), 2);
+        assert!(s.index.unsaved() && s.progress.unsaved());
+        // Read again for the other file's sake: nothing comes back that was deleted meanwhile, nothing goes.
+        s.entries.retain(|e| e.item_id != "a");
+        load(&mut s, &Ok(None));
+        assert_eq!(ids(&s), ["b", "c", "new"]);
+        // Removed again before the answer: it isn't there after it.
+        let mut s = fresh();
+        s.entries.push(e("new"));
+        s.entries.retain(|e| e.item_id != "new");
+        load(&mut s, &Ok(None));
+        assert_eq!(ids(&s), ["a", "b", "c"]);
+        // The answer came first.
+        s.entries.push(e("new"));
+        assert_eq!(ids(&s), ["a", "b", "c", "new"]);
+        // Sealed, and the keyring doesn't answer: it stays for when it does.
+        std::fs::write(&index, b"JCSEALED1\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx").unwrap();
+        let mut s = fresh();
+        s.entries.push(e("new"));
+        load(&mut s, &Err(()));
+        assert!(s.index.unreadable && ids(&s) == ["new"]);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

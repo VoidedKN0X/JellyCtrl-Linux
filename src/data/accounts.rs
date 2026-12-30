@@ -183,6 +183,15 @@ pub fn silent() -> bool {
     SILENT.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// The saved account that should be open but isn't, although the keyring answers: its sign-in can't be read any more.
+/// (Asked where the sign-in page comes up by itself; its address and name are kept outside the keyring.)
+pub fn gone() -> Option<Account> {
+    if silent() || (lock::enabled() && !lock::is_open()) || active().is_some() {
+        return None;
+    }
+    with(|s| s.stored.accounts.iter().find(|a| Some(a.key()) == s.stored.active).or(s.stored.accounts.first()).cloned())
+}
+
 /// The key to the saved sign-ins. False: the keyring doesn't answer.
 pub fn ask_keyring() -> bool {
     let ok = keys::get(keys::CREDENTIALS, false).is_ok();

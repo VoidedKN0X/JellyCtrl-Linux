@@ -193,8 +193,8 @@ button.panel-button { min-height: 48px; border-radius: 999px; padding: 0 18px; b
 /* A song moved by finger in "Up next", and the place it goes to. */
 row.queue-held { opacity: 0.45; }
 row.queue-over { background: alpha(var(--accent-bg-color), 0.25); }
-.tv-live { background: var(--accent-bg-color); color: var(--accent-fg-color); border-color: var(--accent-bg-color); }
 .tv-program { padding: 14px; border-radius: 28px; background: var(--card-bg-color); border: 1px solid var(--ctrl-raised); }
+.tv-program.tv-live { background: var(--accent-bg-color); color: var(--accent-fg-color); border-color: var(--accent-bg-color); }
 .rec-dot { color: #E53935; -gtk-icon-size: 10px; }
 .channel-logo { border-radius: 10px; }
 /* browse */

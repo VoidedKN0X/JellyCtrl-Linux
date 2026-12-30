@@ -71,7 +71,7 @@ pub fn open(win: &Window, item_id: &str, source_id: Option<String>, title: Optio
     body.append(&results);
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&body).build();
     let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.add_top_bar(&widgets::sheet_bar(t("Download subtitles")));
     tv.set_content(Some(&sc));
     d.set_child(Some(&tv));
 

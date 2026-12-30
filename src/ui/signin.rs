@@ -46,9 +46,16 @@ fn server_step(win: &Window, adding: bool) -> gtk::Widget {
     body.set_margin_end(20);
     body.set_margin_top(12);
     body.set_margin_bottom(24);
-    body.append(&heading("JellyCtrl", t("Enter the address of your Jellyfin server, the same one you'd type in a browser.")));
+    // An account is there, and only its sign-in is gone: said so, with its address filled in.
+    let gone = if adding { None } else { accounts::gone() };
+    let about = match &gone {
+        Some(a) => f("Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.", &[("server", &a.server_url.split_once("://").map_or(a.server_url.as_str(), |(_, h)| h))]),
+        None => t("Enter the address of your Jellyfin server, the same one you'd type in a browser.").to_string(),
+    };
+    body.append(&heading("JellyCtrl", &about));
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     let address = adw::EntryRow::builder().title(t("Server address")).input_purpose(gtk::InputPurpose::Url).build();
+    crate::ui::widgets::name_fits(&address);
     list.append(&address);
     body.append(&list);
     let error = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["error-text"]).visible(false).build();
@@ -173,6 +180,9 @@ fn server_step(win: &Window, adding: bool) -> gtk::Widget {
         let go = go.clone();
         address.connect_changed(move |e| go.set_sensitive(!e.text().trim().is_empty()));
     }
+    if let Some(a) = &gone {
+        address.set_text(&a.server_url);
+    }
     {
         let (c, a) = (connect.clone(), address.clone());
         go.connect_clicked(move |_| c(a.text().to_string()));
@@ -239,7 +249,12 @@ fn login_page(win: &Window, adding: bool, url: String, info: PublicSystemInfo, u
 
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     let user = adw::EntryRow::builder().title(t("Username")).build();
+    crate::ui::widgets::name_fits(&user);
+    if let Some(a) = accounts::gone().filter(|a| !adding && a.server_url == url) {
+        user.set_text(&a.user_name);
+    }
     let pass = adw::PasswordEntryRow::builder().title(t("Password")).build();
+    crate::ui::widgets::name_fits(&pass);
     list.append(&user);
     list.append(&pass);
 
@@ -334,6 +349,7 @@ fn login_page(win: &Window, adding: bool, url: String, info: PublicSystemInfo, u
     // Quick Connect: a code to approve on a device that's already signed in.
     if quick_connect {
         let qc_button = gtk::Button::builder().label(t("Sign in with a code instead")).css_classes(["flat"]).halign(gtk::Align::Center).build();
+        crate::ui::fit::button(&qc_button);
         body.append(&qc_button);
         let qc_card = gtk::Box::new(gtk::Orientation::Vertical, 8);
         qc_card.add_css_class("ctrl-card");
