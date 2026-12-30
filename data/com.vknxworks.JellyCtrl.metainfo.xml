@@ -97,6 +97,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.31" date="2026-12-30">
+      <description>
+        <p>In the dark look, the programme that is on now was black on a dark card.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.31</url>
+    </release>
     <release version="1.0.30" date="2026-12-30">
       <description>
         <p>In the Live TV guide a channel with a long name made the page wider than the screen. The name now goes over up to three lines.</p>

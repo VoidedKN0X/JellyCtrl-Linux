@@ -4,6 +4,20 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.31 (2026-12-30)
+
+**The phone's keyring still shut** (after a start without its password, for example unlocked by finger): JellyCtrl says it is waiting, you can type the password at leisure, and your sign-in and downloads come back by themselves. "Start empty" is no longer offered there, so the list of downloads can't be emptied by mistake. A PIN typed in that time waits for the keyring and says so, instead of failing.
+
+**The sign-in gone from the keyring** (for example after the keyring was emptied): JellyCtrl says so and fills in the address and your name, so only the password is missing. Your downloads and the places in films you were at stay, and are there again after signing in. Until now the page looked as if JellyCtrl was new.
+
+**Fixed: black text in the TV guide.** In the dark look, the programme that is on now was black on a dark card.
+
+**On its side and with music playing,** the last rows of every page can be reached: the mini player and the tab bar no longer lie over them, and "Now playing" shows its buttons instead of a tiny cover.
+
+**Names of fields are whole.** In the server's settings many were cut, in normal text too, such as "Local network subnets (comma separated)". In very large text they stand above the field. Titles of pages and of small windows go on in the next line instead of being cut.
+
+Tested on a PC with the phone's system and a made-up server: 60 pages, menus and small windows, light and dark, in normal and in very large text, in English, German and French, upright and on its side; the keyring shut, refused, and opened after 25 seconds, with and without a PIN, with the list of downloads there again; the PIN page with a keyboard and by touch, "Forgot PIN?" refused and agreed to; 400 starts, half of them locked. The sign-in taken out of the keyring, signed in again, and a real "Sign out", also with a second account. Covered only by the app's own tests, not tried by hand: a download queued before the list could be read. On a Fairphone 6, with the same made-up server: the update from 1.0.30 with a PIN, a wrong and the right PIN, "Forgot PIN?" refused, five starts while locked. Not tried: a real Jellyfin server, the phone's own password prompt and fingerprint reader.
+
 ## v1.0.30 (2026-12-30)
 
 in the Live TV guide a channel with a long name made the page wider than the screen. The name now goes over up to three lines.
