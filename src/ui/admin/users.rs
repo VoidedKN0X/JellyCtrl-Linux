@@ -147,9 +147,8 @@ pub(super) fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFo
     crate::ui::widgets::name_fits(&name);
     g.add(&name);
     body.append(&g.root);
-    // (Side by side they made the page wider than the screen with large text.)
-    let across = if widgets::large_text() { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal };
-    let buttons = gtk::Box::builder().orientation(across).spacing(8).margin_start(16).margin_end(16).margin_top(14).build();
+    // (Under each other where they don't fit side by side: they made the page wider than the screen with large text.)
+    let buttons = adw::WrapBox::builder().child_spacing(8).line_spacing(8).justify(adw::JustifyMode::Fill).justify_last_line(true).margin_start(16).margin_end(16).margin_top(14).build();
     let save = gtk::Button::builder().label(t("Save changes")).css_classes(["suggested-action", "pill"]).build();
     let set_pw = gtk::Button::builder().label(t("Set password")).css_classes(["pill"]).build();
     for b in [&save, &set_pw] {
@@ -252,7 +251,7 @@ fn rights(body: &gtk::Box, policy: &Rc<RefCell<Value>>, libs: Vec<VirtualFolderI
 
     // Everything else in the policy (administrator, disabled, hidden, downloads, deletion, remote control…).
     body.append(&section_title(t("Permissions")));
-    let editor = json_fields_editor(policy.clone(), &HIDDEN_POLICY, Rc::new(|| {}));
+    let editor = json_fields_editor(policy.clone(), &HIDDEN_POLICY, super::policy_names::policy_name, Rc::new(|| {}));
     if let Some(first) = editor.first_child() {
         first.set_margin_top(0);
     }

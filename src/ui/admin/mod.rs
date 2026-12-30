@@ -8,6 +8,7 @@ mod config;
 mod libraries;
 mod metadata;
 mod misc;
+mod policy_names;
 mod users;
 #[cfg(feature = "testhooks")]
 mod samples;
@@ -201,7 +202,8 @@ pub(super) fn name_room(group: &Group, e: &impl IsA<adw::EntryRow>) {
 
 /// Edits the simple fields (switches, numbers, text, lists of text) of a JSON settings object in
 /// place. Nested objects aren't shown and are kept as they are, so saving never drops a setting.
-pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], on_change: Reload) -> gtk::Box {
+/// `name`: what a field is called on the page.
+pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], name: fn(&str) -> String, on_change: Reload) -> gtk::Box {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let group = Group::new(None);
     let snapshot = obj.borrow().clone();
@@ -210,7 +212,7 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], on_ch
     entries.sort_by_key(|(k, v)| (if v.is_boolean() { 0 } else { 1 }, (*k).clone()));
     let mut skipped = 0i64;
     for (key, value) in entries {
-        let title = humanize_key(key);
+        let title = name(key);
         let set: Rc<dyn Fn(Value)> = {
             let (obj, key, on_change) = (obj.clone(), key.clone(), on_change.clone());
             Rc::new(move |v: Value| {

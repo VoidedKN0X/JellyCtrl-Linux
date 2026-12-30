@@ -67,7 +67,7 @@ fn editor(obj: Rc<RefCell<Value>>, save: &gtk::Button) -> gtk::Widget {
     banner.set_visible(false);
     body.append(&banner);
     let (b, s) = (banner.clone(), save.clone());
-    body.append(&json_fields_editor(obj, &[], Rc::new(move || {
+    body.append(&json_fields_editor(obj, &[], super::humanize_key, Rc::new(move || {
         b.set_visible(true);
         s.set_sensitive(true);
     })));
