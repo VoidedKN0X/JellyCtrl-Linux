@@ -235,7 +235,7 @@ fn build(p: &Rc<Player>) -> Ui {
     let titles = gtk::Box::new(gtk::Orientation::Vertical, 0);
     titles.set_hexpand(true);
     titles.set_valign(gtk::Align::Center);
-    let title = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["player-title"]).build();
+    let title = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["player-title"]).build();
     let subtitle = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["player-sub"]).visible(false).build();
     titles.append(&title);
     titles.append(&subtitle);
@@ -1052,7 +1052,7 @@ fn subtitle_look(p: &Rc<Player>, body: &gtk::Box) {
     if p.engine().supports_subtitle_delay() {
         let label = gtk::Label::builder().xalign(0.0).css_classes(["mono"]).margin_start(12).margin_bottom(8).build();
         let text = |d: i64| -> String {
-            let secs = |ms: i64| format!("{:.1}", ms as f64 / 1000.0);
+            let secs = |ms: i64| crate::ui::fmt::decimal(&format!("{:.1}", ms as f64 / 1000.0));
             if d == 0 {
                 t("In step with the video").into()
             } else if d > 0 {
@@ -1065,7 +1065,7 @@ fn subtitle_look(p: &Rc<Player>, body: &gtk::Box) {
         body.append(&label);
         let row = gtk::Box::builder().spacing(8).margin_start(12).css_classes(["filter-chips"]).build();
         for (lab, step) in [("−0.5 s", -500i64), ("−0.1 s", -100), ("+0.1 s", 100), ("+0.5 s", 500), (t("Reset"), 0)] {
-            let b = gtk::Button::builder().label(lab).build();
+            let b = gtk::Button::builder().label(if step == 0 { lab.to_string() } else { crate::ui::fmt::decimal(lab) }).build();
             let (pw, label) = (Rc::downgrade(p), label.clone());
             b.connect_clicked(move |_| {
                 if let Some(p) = pw.upgrade() {
@@ -1143,7 +1143,7 @@ fn settings_sheet(p: &Rc<Player>) {
         body.append(&header(t("Speed")));
         let pw = Rc::downgrade(p);
         let sel = SPEEDS.iter().position(|s| (s - st.speed).abs() < 0.01);
-        body.append(&widgets::chips(SPEEDS.iter().enumerate().map(|(i, s)| (i, if (*s - 1.0).abs() < 0.01 { t("Normal").to_string() } else { format!("{s}×") })).collect(), sel, move |i| {
+        body.append(&widgets::chips(SPEEDS.iter().enumerate().map(|(i, s)| (i, if (*s - 1.0).abs() < 0.01 { t("Normal").to_string() } else { crate::ui::fmt::decimal(&format!("{s}×")) })).collect(), sel, move |i| {
             if let Some(p) = pw.upgrade() {
                 p.set_speed(SPEEDS[i]);
             }

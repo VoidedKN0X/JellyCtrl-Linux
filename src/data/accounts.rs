@@ -8,6 +8,7 @@
 
 use std::cell::RefCell;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 use serde::{Deserialize, Serialize};
 
@@ -225,9 +226,34 @@ fn token_of(acc: &Account, active: Option<&Session>) -> Option<String> {
     lock::open(&plain).or_else(|| active.filter(|s| s.account.key() == acc.key()).and_then(|s| s.client.token.clone()))
 }
 
+/// The app lock is being turned off: nothing may be sealed with it any more, as its key goes in a moment.
+static LEAVING: AtomicBool = AtomicBool::new(false);
+
+/// [LEAVING] for as long as this lives. Made on the main thread, as every sign-in is saved there: one saved meanwhile is
+/// stored without the lock too.
+pub struct Leaving;
+
+impl Leaving {
+    pub fn new() -> Leaving {
+        LEAVING.store(true, SeqCst);
+        Leaving
+    }
+}
+
+impl Drop for Leaving {
+    fn drop(&mut self) {
+        LEAVING.store(false, SeqCst);
+    }
+}
+
+/// Whether a token saved now is sealed.
+fn seal_now() -> bool {
+    lock::enabled() && !LEAVING.load(SeqCst)
+}
+
 /// Encrypts a token for saving: with the keyring key, and with the lock's key when it's on.
 fn store_token(token: &str) -> anyhow::Result<String> {
-    let inner = if lock::enabled() { lock::seal(token).ok_or_else(|| anyhow::anyhow!("{}", t("Unlock JellyCtrl first")))? } else { token.to_string() };
+    let inner = if seal_now() { lock::seal(token).ok_or_else(|| anyhow::anyhow!("{}", t("Unlock JellyCtrl first")))? } else { token.to_string() };
     keys::encrypt_secret(&inner)
 }
 
@@ -379,7 +405,7 @@ pub fn update_admin_flag(is_admin: bool) {
 
 /// With the lock on and open, seals any token still only keyring-encrypted.
 pub fn seal_unsealed() {
-    if !lock::enabled() || !lock::is_open() {
+    if !seal_now() || !lock::is_open() {
         return;
     }
     with(|s| {
@@ -406,6 +432,12 @@ pub fn seal_unsealed() {
             }
         }
     });
+}
+
+/// Whether a saved sign-in (as it is on disk) can still only be read with the lock's key, or can't be read now to know.
+pub fn needs_lock() -> bool {
+    let saved: Stored = crate::intact::load(&path());
+    saved.accounts.iter().any(|a| keys::decrypt_secret(&a.token_enc).map_or(true, |t| t.is_some_and(|t| lock::needs_key(&t))))
 }
 
 /// The lock was turned on (`seal`) or is being turned off: every token encrypted anew, all of them in
@@ -481,6 +513,36 @@ pub fn on_unlocked() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Turning the lock off: a token stored meanwhile isn't left behind sealed with a key that goes.
+    #[test]
+    fn a_token_saved_while_the_lock_goes_off_stays_readable() {
+        let _one = lock::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        keys::remember(keys::CREDENTIALS, [3; 32]);
+        lock::on_with([5; 32]);
+        let plain = |e: &str| keys::decrypt_secret(e).unwrap().unwrap_or_default();
+        let sealed = |e: &str| lock::is_sealed(&plain(e));
+        let save = || store_token("first").unwrap();
+        assert!(sealed(&save()));
+        let leaving = Leaving::new();
+        let e = save();
+        assert!(!sealed(&e) && lock::enabled());
+        // It stays on: sealed again.
+        drop(leaving);
+        assert!(sealed(&save()));
+        assert!(lock::off_now() && !sealed(&save()));
+        assert_eq!(plain(&e), "first");
+        // One that only the lock's key can open keeps the lock on, a lost one doesn't.
+        lock::on_with([5; 32]);
+        let sealed = save();
+        let keep = |enc: &str| persist_to(&path(), &Stored { accounts: vec![Account { token_enc: enc.into(), ..Default::default() }], ..Default::default() });
+        assert!(keep(&sealed) && needs_lock());
+        assert!(keep(&e) && !needs_lock());
+        lock::on_with([6; 32]);
+        assert!(keep(&sealed) && !needs_lock());
+        assert!(lock::off_now());
+        let _ = std::fs::remove_file(path());
+    }
 
     /// (The build machine is root, whom a folder without write permission doesn't stop: only this thread isn't.)
     #[test]

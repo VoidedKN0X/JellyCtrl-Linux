@@ -1,4 +1,6 @@
 {
+"For example ERR, WRN or a file name": "Bijvoorbeeld ERR, WRN of een bestandsnaam",
+"Empty: the password is removed.": "Leeg: het wachtwoord wordt verwijderd.",
 "Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Je aanmelding bij {server} staat niet meer in de sleutelbos van deze telefoon. Meld je opnieuw aan.",
 "JPEG XL pictures can't be shown": "JPEG XL-afbeeldingen kunnen niet getoond worden",
 "The subtitles couldn't be loaded. Choose them again to try once more.": "De ondertitels konden niet geladen worden. Kies ze opnieuw om het nog eens te proberen.",
@@ -200,7 +202,7 @@
 "Favourites": "Favorieten",
 "File": "Bestand",
 "Films, shows, music, people": "Films, series, muziek, personen",
-"Filter (e.g. ERR, WRN, a file name)": "Filter (bv. ERR, WRN, een bestandsnaam)",
+"Filter": "Filter",
 "Find and download subtitles with the server's subtitle plugins": "Zoek en download ondertitels met de ondertitelplug-ins van de server",
 "Find anything on your server": "Vind alles op je server",
 "Fit": "Passend",
@@ -329,7 +331,6 @@
 "New in {a0}": "Nieuw in {a0}",
 "New key": "Nieuwe sleutel",
 "New password": "Nieuw wachtwoord",
-"New password (blank removes it)": "Nieuw wachtwoord (leeg verwijdert het)",
 "New password again": "Nieuw wachtwoord nog eens",
 "New playlist name": "Naam van de nieuwe afspeellijst",
 "New user": "Nieuwe gebruiker",

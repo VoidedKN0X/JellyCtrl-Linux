@@ -35,6 +35,7 @@ pub mod settings;
 pub mod signin;
 pub mod syncplay;
 pub mod util;
+pub mod hint;
 pub mod widgets;
 pub mod window;
 pub mod you;

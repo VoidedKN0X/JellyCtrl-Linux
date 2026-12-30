@@ -148,8 +148,10 @@ pub fn open_catalog(win: &Window) {
 pub(super) fn catalog(win: &Window, pkgs: Vec<PackageInfo>, installed: HashSet<String>) -> gtk::Widget {
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search")).margin_start(16).margin_end(16).margin_top(12).margin_bottom(8).build();
+    crate::ui::hint::fits(&search);
+    crate::ui::widgets::said_as(&search, t("Search"));
     col.append(&search);
-    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list", "group-body"]).margin_bottom(24).build();
+    let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list", "group-body"]).valign(gtk::Align::Start).margin_bottom(24).build();
     let mut rows = vec![];
     for p in pkgs {
         let is_installed = installed.contains(&p.guid.replace('-', "").to_lowercase());
@@ -262,8 +264,11 @@ pub fn open_log(win: &Window, name: &str) {
 
 pub(super) fn log_view(lines: &Rc<RefCell<Vec<String>>>) -> gtk::Widget {
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let filter = gtk::SearchEntry::builder().placeholder_text(t("Filter (e.g. ERR, WRN, a file name)")).margin_start(16).margin_end(16).margin_top(8).margin_bottom(8).build();
+    let filter = gtk::SearchEntry::builder().placeholder_text(t("Filter")).margin_start(16).margin_end(16).margin_top(8).margin_bottom(8).build();
+    crate::ui::hint::fits(&filter);
+    crate::ui::widgets::said_as(&filter, t("Filter"));
     col.append(&filter);
+    col.append(&gtk::Label::builder().label(t("For example ERR, WRN or a file name")).wrap(true).xalign(0.0).css_classes(["dim-label", "caption"]).margin_start(28).margin_end(28).margin_bottom(8).build());
     let view = gtk::TextView::builder().editable(false).cursor_visible(false).monospace(true).wrap_mode(gtk::WrapMode::None).left_margin(8).right_margin(8).css_classes(["log-view"]).build();
     let buf = view.buffer();
     // Errors in the error colour, warnings in the warning colour (the Ctrl palette's).

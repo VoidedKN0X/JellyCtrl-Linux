@@ -170,6 +170,7 @@ fn add_library(win: &Window, reload: Reload) {
     let kind = Rc::new(RefCell::new("movies".to_string()));
     let path: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     let name = adw::EntryRow::builder().title(t("Display name")).build();
+    crate::ui::hint::fits(&name);
     crate::ui::widgets::name_fits(&name);
     let k2 = kind.clone();
     let types: Vec<(String, String)> = collection_types().into_iter().map(|(k, l)| (k.to_string(), l.to_string())).collect();
@@ -234,6 +235,7 @@ pub fn folder_picker(win: &Window, on_pick: impl Fn(String) + 'static) {
     body.set_margin_bottom(14);
     let top = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     let typed = adw::EntryRow::builder().title(t("Path")).show_apply_button(false).build();
+    crate::ui::hint::fits(&typed);
     crate::ui::widgets::name_fits(&typed);
     let go = gtk::Button::builder().label(t("Go")).css_classes(["flat"]).valign(gtk::Align::Center).build();
     typed.add_suffix(&go);

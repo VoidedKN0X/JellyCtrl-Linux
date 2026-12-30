@@ -94,6 +94,7 @@ pub(super) fn form(win: &Window, id: &str, raw: Value) -> gtk::Widget {
         }
         let title = if LISTS.contains(&k) { f("{a0} (comma separated)", &[("a0", &humanize_key(k))]) } else { humanize_key(k) };
         let e = adw::EntryRow::builder().title(glib::markup_escape_text(&title)).text(texts.get(k).map(String::as_str).unwrap_or("")).build();
+        crate::ui::hint::fits(&e);
         super::name_room(&g, &e);
         if matches!(k, "ProductionYear" | "CommunityRating" | "CriticRating") {
             e.set_input_purpose(gtk::InputPurpose::Number);

@@ -193,7 +193,7 @@ pub fn parse_list(t: &str) -> Value {
 /// A field's long name stands above it at large text; else it fits in the field, in smaller letters if need be.
 pub(super) fn name_room(group: &Group, e: &impl IsA<adw::EntryRow>) {
     if widgets::large_text() && e.as_ref().title().chars().count() > 20 {
-        group.add(&widgets::name_above(e));
+        widgets::name_above(&group.list, e);
     } else {
         widgets::name_fits(e);
     }
@@ -227,6 +227,7 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], on_ch
             }
             FieldKind::Number => {
                 let r = adw::EntryRow::builder().title(glib::markup_escape_text(&title)).text(value.to_string()).input_purpose(gtk::InputPurpose::Number).build();
+                crate::ui::hint::fits(&r);
                 name_room(&group, &r);
                 let s = set.clone();
                 r.connect_changed(move |e| {
@@ -239,6 +240,7 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], on_ch
             FieldKind::Secret => {
                 let title = if value.is_null() { format!("{title} · {}", t("Not set")) } else { title };
                 let r = adw::PasswordEntryRow::builder().title(glib::markup_escape_text(&title)).text(value.as_str().unwrap_or("")).build();
+                crate::ui::hint::fits(&r);
                 name_room(&group, &r);
                 let s = set.clone();
                 r.connect_changed(move |e| s(json!(e.text().to_string())));
@@ -247,6 +249,7 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], on_ch
             FieldKind::Text => {
                 let title = if value.is_null() { format!("{title} · {}", t("Not set")) } else { title };
                 let r = adw::EntryRow::builder().title(glib::markup_escape_text(&title)).text(value.as_str().unwrap_or("")).build();
+                crate::ui::hint::fits(&r);
                 name_room(&group, &r);
                 let s = set.clone();
                 r.connect_changed(move |e| s(json!(e.text().to_string())));
@@ -255,6 +258,7 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], on_ch
             FieldKind::TextList => {
                 let text = value.as_array().map(|a| a.iter().filter_map(|e| e.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
                 let r = adw::EntryRow::builder().title(glib::markup_escape_text(&f("{a0} (comma separated)", &[("a0", &title)]))).text(text).build();
+                crate::ui::hint::fits(&r);
                 name_room(&group, &r);
                 let s = set.clone();
                 r.connect_changed(move |e| s(parse_list(&e.text())));

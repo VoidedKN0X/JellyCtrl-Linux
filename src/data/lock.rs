@@ -182,6 +182,24 @@ pub fn is_open() -> bool {
     VAULT_KEY.lock().map(|k| k.is_some()).unwrap_or(false)
 }
 
+/// For tests that turn the lock on or use its key: one at a time.
+#[cfg(test)]
+pub static ONE: Mutex<()> = Mutex::new(());
+
+/// For tests: the lock on and open, without the keyring; and off again, the way [turn_off] leaves it.
+#[cfg(test)]
+pub fn on_with(key: [u8; 32]) {
+    assert!(FILE.by_pin(|now| (now.pin_salt, now.pin_wrapped, now.pin_length) = ("c2FsdA==".into(), "a2V5".into(), 6)));
+    *VAULT_KEY.lock().unwrap() = Some(key);
+}
+
+#[cfg(test)]
+pub fn off_now() -> bool {
+    let off = FILE.turn_off();
+    *VAULT_KEY.lock().unwrap() = None;
+    off
+}
+
 fn derive_kek(pin: &str, salt: &[u8], pepper: &[u8; 32]) -> Option<[u8; 32]> {
     let mut stretched = [0u8; 32];
     pbkdf2::pbkdf2_hmac::<sha2::Sha256>(pin.as_bytes(), salt, PBKDF2_ROUNDS, &mut stretched);
@@ -405,13 +423,15 @@ fn turn_off(still: impl Fn() -> bool) -> bool {
     if !guard::mark_clear(crate::app_id()) {
         return false;
     }
-    // Test hook: JELLYCTRL_TEST_SLOW_OFF=4 makes it take that many seconds.
+    // Test hook: JELLYCTRL_TEST_SLOW_OFF=4 makes it take that many seconds, and tokens are sealed again meanwhile if they may be.
     #[cfg(feature = "testhooks")]
     if let Some(s) = std::env::var("JELLYCTRL_TEST_SLOW_OFF").ok().and_then(|v| v.parse().ok()) {
+        crate::data::accounts::seal_unsealed();
         std::thread::sleep(std::time::Duration::from_secs(s));
     }
-    // (The keyring can take long to answer.)
-    if !still() || !FILE.turn_off() {
+    // The app may have locked meanwhile (the keyring can take long to answer): then the lock stays on, as it does for a
+    // sign-in that still needs its key.
+    if !still() || crate::data::accounts::needs_lock() || !FILE.turn_off() {
         save_mark();
         return false;
     }
@@ -420,6 +440,12 @@ fn turn_off(still: impl Fn() -> bool) -> bool {
     keys::delete(keys::LOCK_PEPPER);
     MARKED.store(false, SeqCst);
     true
+}
+
+/// Whether `v` can only be read with the lock's key, now or after the PIN. (What the right key can't
+/// open is lost already, and is no reason to keep the lock on.)
+pub fn needs_key(v: &str) -> bool {
+    is_sealed(v) && (!is_open() || open(v).is_some())
 }
 
 pub fn is_sealed(v: &str) -> bool {

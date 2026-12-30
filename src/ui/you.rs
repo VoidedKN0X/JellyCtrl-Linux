@@ -144,12 +144,15 @@ fn change_password(win: &Window) {
     let d = adw::AlertDialog::new(Some(t("Change password")), None);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     let current = adw::PasswordEntryRow::builder().title(t("Current password")).build();
+    crate::ui::hint::fits(&current);
     let new = adw::PasswordEntryRow::builder().title(t("New password")).build();
+    crate::ui::hint::fits(&new);
     let again = adw::PasswordEntryRow::builder().title(t("New password again")).build();
+    crate::ui::hint::fits(&again);
     for e in [&current, &new, &again] {
         if widgets::large_text() {
             // No room for the name in the field itself: "New password" and "New password again" looked the same.
-            list.append(&widgets::name_above(e));
+            widgets::name_above(&list, e);
         } else {
             widgets::name_fits(e);
         }
@@ -218,6 +221,8 @@ pub fn quick_connect(win: &Window) {
         &["error-text"],
     ));
     let entry = gtk::Entry::builder().placeholder_text("000000").input_purpose(gtk::InputPurpose::Digits).max_length(6).xalign(0.5).css_classes(if widgets::large_text() { vec!["qc-code", "large"] } else { vec!["qc-code"] }).build();
+    crate::ui::hint::fits(&entry);
+    crate::ui::widgets::said_as(&entry, t("Sign in another device"));
     body.append(&entry);
     let approve = widgets::cta(t("Approve"), None, |_| {});
     approve.set_sensitive(false);

@@ -79,7 +79,7 @@ fn channels(win: &Window) -> gtk::Widget {
                 return no_channels();
             }
             let Some(client) = accounts::client() else { return widgets::loading() };
-            let lb = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).margin_start(12).margin_end(12).margin_top(8).margin_bottom(24).build();
+            let lb = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).valign(gtk::Align::Start).margin_start(12).margin_end(12).margin_top(8).margin_bottom(24).build();
             for ch in list {
                 let row = adw::ActionRow::builder().title(glib::markup_escape_text(&channel_title(&ch))).activatable(true).build();
                 let prog = ch.current_program.as_deref();
@@ -260,7 +260,7 @@ fn timers(win: &Window) -> gtk::Widget {
             if list.is_empty() {
                 return widgets::empty("alarm-symbolic", t("Nothing scheduled"), Some(t("Tap a program in the guide to record it."))).upcast();
             }
-            let lb = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).margin_start(12).margin_end(12).margin_top(8).margin_bottom(24).build();
+            let lb = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).valign(gtk::Align::Start).margin_start(12).margin_end(12).margin_top(8).margin_bottom(24).build();
             for tm in list {
                 let sub = format!("{}  ·  {}", tm.channel_name.clone().unwrap_or_default(), fmt::date_time(tm.start_date.as_deref()).unwrap_or_default());
                 let row = widgets::row(tm.name.as_deref().unwrap_or(""), Some(&sub), None);

@@ -332,7 +332,7 @@ fn unreadable_view(win: &Window) -> gtk::Widget {
 
 pub fn open(win: &Window) {
     let stack = gtk::Stack::builder().vhomogeneous(false).vexpand(true).build();
-    let (page, header) = widgets::page(t("Downloads"), &stack);
+    let (page, header) = widgets::page(&t("Downloads").replace("Download", "Down\u{ad}load").replace("Téléchargement", "Télécharge\u{ad}ment"), &stack);
     let used = gtk::Label::builder().css_classes(["dim-label", "numeric"]).build();
     header.pack_end(&used);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();

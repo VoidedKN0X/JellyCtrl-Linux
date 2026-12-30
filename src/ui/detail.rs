@@ -134,7 +134,7 @@ fn meta_parts(item: &Item, with_end: bool) -> Vec<String> {
         }
     }
     if let Some(r) = item.community_rating {
-        v.push(format!("★ {r:.1}"));
+        v.push(crate::ui::fmt::decimal(&format!("★ {r:.1}")));
     }
     if let Some(rt) = item.run_time_ticks {
         if with_end && item.media_type.as_deref() == Some("Video") && item.kind() != "TvChannel" {

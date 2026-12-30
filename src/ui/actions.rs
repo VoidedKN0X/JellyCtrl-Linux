@@ -166,6 +166,8 @@ pub fn add_to_playlist(win: &Window, item: &Item) {
     let d = adw::AlertDialog::new(Some(t("Add to playlist")), None);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let entry = gtk::Entry::builder().placeholder_text(t("New playlist name")).activates_default(true).build();
+    crate::ui::hint::fits(&entry);
+    crate::ui::widgets::said_as(&entry, t("New playlist name"));
     body.append(&entry);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     let stack = gtk::Stack::new();

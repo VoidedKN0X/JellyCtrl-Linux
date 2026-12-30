@@ -73,7 +73,11 @@ fn create(win: &Window, reload: Reload) {
     let d = adw::AlertDialog::new(Some(t("New user")), None);
     let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
     let name = gtk::Entry::builder().placeholder_text(t("Name")).build();
+    crate::ui::hint::fits(&name);
+    widgets::said_as(&name, t("Name"));
     let pw = gtk::PasswordEntry::builder().placeholder_text(t("Password (optional)")).show_peek_icon(true).build();
+    crate::ui::hint::fits(&pw);
+    widgets::said_as(&pw, t("Password (optional)"));
     b.append(&name);
     b.append(&pw);
     d.set_extra_child(Some(&b));
@@ -139,6 +143,7 @@ pub(super) fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFo
     let g = Group::new(None);
     g.root.set_margin_top(0);
     let name = adw::EntryRow::builder().title(t("Name")).text(&original_name).build();
+    crate::ui::hint::fits(&name);
     crate::ui::widgets::name_fits(&name);
     g.add(&name);
     body.append(&g.root);
@@ -258,9 +263,12 @@ fn set_password(win: &Window, id: &str, name: &str) {
     let d = adw::AlertDialog::new(Some(t("Set password")), None);
     d.connect_map(|d| crate::ui::widgets::whole_buttons(d.upcast_ref()));
     let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let pw = gtk::PasswordEntry::builder().placeholder_text(t("New password (blank removes it)")).show_peek_icon(true).build();
+    let pw = gtk::PasswordEntry::builder().placeholder_text(t("New password")).show_peek_icon(true).build();
+    crate::ui::hint::fits(&pw);
+    widgets::said_as(&pw, t("New password"));
     let warn = widgets::text(&if name.is_empty() { t("With no password, anyone who can reach the server can sign in as this user.").to_string() } else { f("With no password, anyone who can reach the server can sign in as {a0}.", &[("a0", &name)]) }, &["error-text", "caption"]);
     b.append(&pw);
+    b.append(&widgets::text(t("Empty: the password is removed."), &["dim-label", "caption"]));
     b.append(&warn);
     d.set_extra_child(Some(&b));
     d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Remove password"))]);

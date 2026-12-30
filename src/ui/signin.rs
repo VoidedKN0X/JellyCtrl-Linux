@@ -55,6 +55,7 @@ fn server_step(win: &Window, adding: bool) -> gtk::Widget {
     body.append(&heading("JellyCtrl", &about));
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     let address = adw::EntryRow::builder().title(t("Server address")).input_purpose(gtk::InputPurpose::Url).build();
+    crate::ui::hint::fits(&address);
     crate::ui::widgets::name_fits(&address);
     list.append(&address);
     body.append(&list);
@@ -249,11 +250,13 @@ fn login_page(win: &Window, adding: bool, url: String, info: PublicSystemInfo, u
 
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     let user = adw::EntryRow::builder().title(t("Username")).build();
+    crate::ui::hint::fits(&user);
     crate::ui::widgets::name_fits(&user);
     if let Some(a) = accounts::gone().filter(|a| !adding && a.server_url == url) {
         user.set_text(&a.user_name);
     }
     let pass = adw::PasswordEntryRow::builder().title(t("Password")).build();
+    crate::ui::hint::fits(&pass);
     crate::ui::widgets::name_fits(&pass);
     list.append(&user);
     list.append(&pass);

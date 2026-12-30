@@ -143,7 +143,7 @@ pub fn open(win: &Window, item_id: &str, source_id: Option<String>, title: Optio
                         let details: Vec<String> = [
                             sub.provider_name.clone(),
                             sub.format.as_ref().map(|f| f.to_uppercase()),
-                            sub.community_rating.filter(|r| *r > 0.0).map(|r| f("★ {a0}", &[("a0", &format!("{r:.1}"))])),
+                            sub.community_rating.filter(|r| *r > 0.0).map(|r| f("★ {a0}", &[("a0", &crate::ui::fmt::decimal(&format!("{r:.1}")))])),
                             sub.download_count.filter(|c| *c > 0).map(|c| f("{a0} downloads", &[("a0", &c)])),
                         ]
                         .into_iter()

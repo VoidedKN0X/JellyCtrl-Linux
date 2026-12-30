@@ -802,8 +802,10 @@ pub fn pin_request(win: &Window, req: Request, done: impl Fn() + 'static) {
                             let stay = Stay::new(&page);
                             // Sign-ins go back to keyring-only encryption, then every lock key is forgotten.
                             busy.set(true);
+                            let leaving = accounts::Leaving::new();
                             let off = rt::run(async move { tokio::task::spawn_blocking(move || {
                                 let off = accounts::reencrypt_tokens(false) && lock::disable_since(at);
+                                drop(leaving);
                                 if !off {
                                     // Still on: sealed with the PIN again, as before (or at the next unlock).
                                     let _ = accounts::reencrypt_tokens(true);

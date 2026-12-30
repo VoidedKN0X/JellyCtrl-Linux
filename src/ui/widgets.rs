@@ -147,19 +147,41 @@ pub fn tab_fits(bar: &gtk::Box, name: &gtk::Label) {
     });
 }
 
-/// At large text, a long name of a field stands above it, with as many lines as it needs: the row for it, to be added
-/// before the field's own.
-pub fn name_above(e: &impl IsA<adw::EntryRow>) -> gtk::ListBoxRow {
+/// At large text, a long name of a field stands above it, with as many lines as it needs. Before the field is
+/// added to `list`.
+///
+/// The name is the header of its row: a row of its own between the fields made Tab skip them.
+pub fn name_above(list: &gtk::ListBox, e: &impl IsA<adw::EntryRow>) {
+    const NAMED: &str = "field ";
     let e: &adw::EntryRow = e.as_ref();
-    let name = text(&e.title(), &["dim-label"]);
-    name.set_use_markup(e.uses_markup());
-    name.set_margin_top(10);
-    name.set_margin_start(12);
-    name.set_margin_end(12);
-    let row: &gtk::ListBoxRow = e.upcast_ref();
-    row.update_property(&[gtk::accessible::Property::Label(&name.text())]);
+    e.set_widget_name(&format!("{NAMED}{}", e.title()));
+    list.set_header_func(|row, _| {
+        let name = row.widget_name();
+        let (Some(name), None) = (name.strip_prefix(NAMED), row.header()) else { return };
+        let l = text(name, &["dim-label"]);
+        l.set_use_markup(row.downcast_ref::<adw::EntryRow>().is_some_and(|e| e.uses_markup()));
+        l.set_margin_top(10);
+        l.set_margin_start(12);
+        l.set_margin_end(12);
+        row.set_header(Some(&l));
+    });
+    let name = e.title();
+    let plain = gtk::pango::parse_markup(&name, '\0').ok().filter(|_| e.uses_markup()).map(|(_, t, _)| t);
+    // (Only after this: an empty title empties the name that is read out as well.)
     e.set_title("");
-    gtk::ListBoxRow::builder().child(&name).activatable(false).selectable(false).focusable(false).build()
+    e.upcast_ref::<gtk::ListBoxRow>().update_property(&[gtk::accessible::Property::Label(plain.as_ref().unwrap_or(&name))]);
+    said_as(e, plain.as_ref().unwrap_or(&name));
+}
+
+/// The name of a field for a screen reader, where the field shows it as a hint only, or above it.
+pub fn said_as(e: &impl IsA<gtk::Editable>, name: &str) {
+    let e: &gtk::Editable = e.as_ref();
+    // (An entry has the focus itself; in an entry row it is the text in it, named by a label that may be empty.)
+    e.update_property(&[gtk::accessible::Property::Label(name)]);
+    if let Some(typed) = e.delegate().and_downcast::<gtk::Text>() {
+        typed.reset_relation(gtk::AccessibleRelation::LabelledBy);
+        typed.update_property(&[gtk::accessible::Property::Label(name)]);
+    }
 }
 
 /// The name of a field gets smaller letters when it is wider than the field.
@@ -541,6 +563,8 @@ pub fn confirm(win: &Window, title: &str, body: Option<&str>, confirm_label: &st
 pub fn prompt(win: &Window, title: &str, body: Option<&str>, initial: &str, placeholder: &str, confirm_label: &str, purpose: gtk::InputPurpose, on: impl Fn(String) + 'static) {
     let d = adw::AlertDialog::new(Some(title), body);
     let e = gtk::Entry::builder().text(initial).placeholder_text(placeholder).input_purpose(purpose).activates_default(true).build();
+    crate::ui::hint::fits(&e);
+    crate::ui::widgets::said_as(&e, title);
     d.set_extra_child(Some(&e));
     d.add_responses(&[("cancel", t("Cancel")), ("ok", confirm_label)]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -734,6 +758,45 @@ pub fn icon_button(icon: &str, tooltip: &str, on: impl Fn(&gtk::Button) + 'stati
     b
 }
 
+/// The chosen chip is always in view, also one past the edge (large text, a page opened on it).
+fn keep_chosen_in_view(sc: &gtk::ScrolledWindow, chips: &gtk::Box) {
+    let show = {
+        let (sc, chips) = (sc.downgrade(), chips.downgrade());
+        Rc::new(move || {
+            let (Some(sc), Some(chips)) = (sc.upgrade(), chips.upgrade()) else { return };
+            let mut c = chips.first_child();
+            while let Some(w) = c {
+                if w.downcast_ref::<gtk::ToggleButton>().is_some_and(|b| b.is_active()) {
+                    if let Some(r) = w.compute_bounds(&chips) {
+                        let room = (chips.margin_start() + chips.margin_end()) as f32;
+                        sc.hadjustment().clamp_page(r.x() as f64, (r.x() + r.width() + room) as f64);
+                    }
+                    return;
+                }
+                c = w.next_sibling();
+            }
+        })
+    };
+    // (Laid out for the first time, or for another width.)
+    let s2 = show.clone();
+    sc.hadjustment().connect_changed(move |_| {
+        let s = s2.clone();
+        glib::idle_add_local_once(move || s());
+    });
+    let mut c = chips.first_child();
+    while let Some(w) = c {
+        if let Some(b) = w.downcast_ref::<gtk::ToggleButton>() {
+            let s = show.clone();
+            b.connect_toggled(move |b| {
+                if b.is_active() {
+                    s();
+                }
+            });
+        }
+        c = w.next_sibling();
+    }
+}
+
 /// A row of toggle chips, one per item, exactly one checked (server chips, filter chips).
 pub fn chips<T: Clone + PartialEq + 'static>(items: Vec<(T, String)>, selected: Option<T>, on: impl Fn(T) + 'static) -> gtk::ScrolledWindow {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -766,7 +829,9 @@ pub fn chips<T: Clone + PartialEq + 'static>(items: Vec<(T, String)>, selected: 
         });
         b.append(&tb);
     }
-    gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&b).build()
+    let sc = gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).child(&b).build();
+    keep_chosen_in_view(&sc, &b);
+    sc
 }
 
 /// Runs `fut` on Tokio; its result goes to `ok` on the main loop, an error becomes a toast.
