@@ -185,7 +185,8 @@ fn poster(e: &Entry, item: &Item) -> gtk::Widget {
     o.set_child(Some(&gtk::Box::builder().css_classes(["art-placeholder"]).build()));
     if let Some(path) = downloads::poster_file(e) {
         let tex = POSTERS.with(|m| m.borrow().get(&path).cloned()).or_else(|| {
-            let t = gdk::Texture::from_filename(&path).ok()?;
+            let bytes = std::fs::read(&path).ok().filter(|b| crate::picsize::sent_opens(b))?;
+            let t = gdk::Texture::from_bytes(&gtk::glib::Bytes::from_owned(bytes)).ok()?;
             POSTERS.with(|m| m.borrow_mut().insert(path.clone(), t.clone()));
             Some(t)
         });

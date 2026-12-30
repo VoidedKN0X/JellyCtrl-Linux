@@ -50,7 +50,7 @@ devices (MPRIS).
 
 **Browse and search**: libraries with their own views (movies, shows, music albums, artists, songs
 and genres, music videos, collections, playlists, books, photos, folders), sorting, filters,
-genres, studios, people, favourites, photo libraries with zoom, and title pages for every kind of
+genres, studios, people, favourites, photo libraries with zoom (no JPEG XL pictures or SVG drawings), and title pages for every kind of
 item: versions, audio and subtitles to play with, seasons and episodes, tracks, cast and crew,
 extras, trailers, chapters, similar titles, links, watched and favourite, add to a playlist,
 refresh, edit the details and delete (admins). Long-press any card for its menu.

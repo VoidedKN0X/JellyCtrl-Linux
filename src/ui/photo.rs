@@ -26,14 +26,14 @@ fn zoomable(url: &str, name: &str, carousel: &adw::Carousel, chrome: Rc<dyn Fn()
         let tex = crate::ui::images::photo(&url, wanted).await;
         if let Some(pic) = w.upgrade() {
             match tex {
-                Some(t) => pic.set_paintable(Some(&t)),
+                Ok(t) => pic.set_paintable(Some(&t)),
                 // (Not for one that was left behind.)
-                None if pic.root().is_some() => {
+                Err(why) if pic.root().is_some() => {
                     if let Some(sc) = pic.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
-                        sc.set_child(Some(&widgets::empty("dialog-warning-symbolic", t("Couldn't load this"), None)));
+                        sc.set_child(Some(&widgets::empty("dialog-warning-symbolic", why, None)));
                     }
                 }
-                None => {}
+                Err(_) => {}
             }
         }
     });

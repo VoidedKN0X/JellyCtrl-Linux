@@ -244,6 +244,7 @@ pub fn folder_picker(win: &Window, on_pick: impl Fn(String) + 'static) {
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&entries).build();
     body.append(&sc);
     let use_it = gtk::Button::builder().label(t("Use this folder")).css_classes(["suggested-action", "pill"]).sensitive(false).build();
+    crate::ui::fit::button(&use_it);
     body.append(&use_it);
     let current: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
 

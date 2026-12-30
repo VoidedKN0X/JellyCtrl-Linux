@@ -10,6 +10,7 @@ use adw::prelude::*;
 use gtk::{gdk, glib};
 use sha2::Digest;
 
+use crate::i18n::t;
 use crate::rt;
 
 thread_local! {
@@ -62,25 +63,36 @@ pub async fn texture(url: String) -> Option<gdk::Texture> {
     if let Some(t) = MEMORY.with(|m| m.borrow().get(&url).cloned()) {
         return Some(t);
     }
-    let tex = gdk::Texture::from_bytes(&glib::Bytes::from_owned(fetch(&url, &SMALL).await?)).ok()?;
+    let bytes = fetch(&url, &SMALL).await?;
+    if !crate::picsize::sent_opens(&bytes) {
+        return None;
+    }
+    let tex = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()?;
     remember(&url, &tex);
     Some(tex)
 }
 
 /// A whole photo, for the viewer: not kept in memory after it, one decoded at a time and beside the window.
-/// None too when `wanted` says that nobody looks at it any more.
-pub async fn photo(url: &str, wanted: impl Fn() -> bool) -> Option<gdk::Texture> {
+/// Else what to say in its place (also when `wanted` says that nobody looks at it any more).
+pub async fn photo(url: &str, wanted: impl Fn() -> bool) -> Result<gdk::Texture, &'static str> {
     static ONE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    let failed = t("Couldn't load this");
     if !wanted() {
-        return None;
+        return Err(failed);
     }
     // (Fetched outside the turn: a slow one that was swiped away doesn't hold up the next.)
-    let bytes = fetch(url, &WHOLE).await?;
-    let _turn = ONE.acquire().await.ok()?;
-    if !wanted() {
-        return None;
+    let bytes = fetch(url, &WHOLE).await.ok_or(failed)?;
+    if crate::picsize::jpeg_xl(&bytes) {
+        return Err(t("JPEG XL pictures can't be shown"));
     }
-    rt::run(async move { tokio::task::spawn_blocking(move || gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()).await.ok().flatten() }).await
+    if !crate::picsize::opens(&bytes, crate::picsize::OWN) {
+        return Err(failed);
+    }
+    let _turn = ONE.acquire().await.map_err(|_| failed)?;
+    if !wanted() {
+        return Err(failed);
+    }
+    rt::run(async move { tokio::task::spawn_blocking(move || gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()).await.ok().flatten() }).await.ok_or(failed)
 }
 
 /// A few pictures at a time (a page of 400 posters doesn't open 400 connections at once).

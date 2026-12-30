@@ -176,7 +176,9 @@ fn guide(win: &Window) -> gtk::Widget {
             col.set_margin_bottom(24);
             for (ch, progs) in rows {
                 let head = gtk::Button::builder().css_classes(["flat", "section-button"]).margin_start(GUTTER).margin_top(10).halign(gtk::Align::Start).build();
-                head.set_child(Some(&gtk::Label::builder().label(channel_title(&ch)).xalign(0.0).css_classes(["heading"]).build()));
+                // (A long name takes up to three lines: on one it made the page wider than the screen.)
+                let name = channel_title(&ch);
+                head.set_child(Some(&gtk::Label::builder().label(&name).tooltip_text(&name).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build()));
                 let (w2, id) = (w.clone(), ch.id.clone());
                 head.connect_clicked(move |_| play_channel(&w2, &id));
                 col.append(&head);

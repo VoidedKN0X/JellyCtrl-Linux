@@ -21,6 +21,7 @@ mod direct;
 mod haptic;
 mod i18n;
 mod intact;
+mod picsize;
 mod music;
 mod player;
 mod rt;

@@ -700,6 +700,9 @@ fn show_preview(p: &Rc<Player>, ms: i64, preview: &gtk::Box, pic: &gtk::Picture,
                 return;
             }
         };
+        if !crate::picsize::sent_opens(&bytes) {
+            return;
+        }
         let loader = gtk::gdk_pixbuf::PixbufLoader::new();
         if loader.write(&bytes).is_err() || loader.close().is_err() {
             tracing::debug!("trickplay: not a picture ({} bytes)", bytes.len());

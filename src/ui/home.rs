@@ -189,7 +189,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
             let s = stack.clone();
             steps.push((tab, Rc::new(move || s.set_visible_child_name(tab))));
         }
-        for p in ["item/m003", "library/lib1", "you", "settings", "item/m017", "favorites", "downloads", "home-layout", "menu/m005", "accounts", "item/m040", "library/lib2"] {
+        for p in ["item/m003", "library/lib1", "you", "settings", "item/m017", "favorites", "downloads", "home-layout", "menu/m005", "accounts", "item/m040", "library/lib2", "admin", "admin/sample-dash", "admin/sample-users", "admin/sample-user", "admin/sample-libraries", "admin/sample-tasks", "admin/sample-plugins", "admin/sample-catalog", "admin/sample-log", "admin/sample-devices", "admin/sample-keys", "admin/sample-activity", "admin/sample-metadata", "admin/sample", "admin/logs", "admin/config/network", "livetv", "livetv/guide", "livetv/recorded", "livetv/scheduled", "remote", "syncplay", "quick-connect", "signin", "music/m040/np", "now-playing"] {
             let (w, s) = (win.clone(), stack.clone());
             steps.push((p, Rc::new(move || {
                 s.set_visible_child_name("home");
