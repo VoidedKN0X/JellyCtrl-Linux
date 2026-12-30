@@ -4,6 +4,20 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.30 (2026-12-30)
+
+in the Live TV guide a channel with a long name made the page wider than the screen. The name now goes over up to three lines.
+
+**Fixed:** with large text in German, the buttons of the sheet where you choose a folder for a library were partly off the screen.
+
+**Fixed:** a damaged picture from the server could keep the phone busy until JellyCtrl was closed. JellyCtrl now leaves such a picture out. For the same reason it doesn't show JPEG XL pictures or drawings (SVG) any more; a photo of that kind says "JPEG XL pictures can't be shown".
+
+**Fixed:** with the phone on its side, "Wrong PIN" was out of sight when you had scrolled down to the last digits. The page now goes back to its top after a wrong PIN.
+
+**Better:** long page titles may take three lines before they are cut.
+
+Checked on a PC with the phone's system and a made-up Jellyfin server: 41 pages in German and French with large text and with long names; damaged pictures on the home page, a series, the playing music, favourites and in the photo viewer; the lock page on its side; 400 starts one after another, half of them with the app lock on and half on one processor core. On a Fairphone 6: updated over 1.0.29 with an app PIN, and "Forgot PIN?" refused and confirmed with a stand-in for the phone's question. Not tried: a real Jellyfin server, damaged pictures on the phone itself, the phone's own password question with a real password, and a real finger on the screen.
+
 ## v1.0.29 (2026-12-30)
 
 **Fixed: long titles stay on the screen.** A long title without spaces, of a film, an album or a track, made some pages wider than the screen in normal or very large text. Such titles now go on in the next line. In light mode the pictures no longer fade into grey at the bottom.

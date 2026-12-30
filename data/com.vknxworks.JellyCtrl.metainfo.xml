@@ -97,6 +97,15 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.30" date="2026-12-30">
+      <description>
+        <p>In the Live TV guide a channel with a long name made the page wider than the screen. The name now goes over up to three lines.</p>
+        <p>With large text in German, the buttons of the sheet where you choose a folder for a library were partly off the screen.</p>
+        <p>A damaged picture from the server could keep the phone busy until JellyCtrl was closed. JellyCtrl now leaves such a picture out. For the same reason it doesn't show JPEG XL pictures or drawings (SVG) any more; a photo of that kind says "JPEG XL pictures can't be shown".</p>
+        <p>With the phone on its side, "Wrong PIN" was out of sight when you had scrolled down to the last digits. The page now goes back to its top after a wrong PIN.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.30</url>
+    </release>
     <release version="1.0.29" date="2026-12-29">
       <description>
         <p>A long title without spaces, of a film, an album or a track, made some pages wider than the screen in normal or very large text. Such titles now go on in the next line. In light mode the pictures no longer fade into grey at the bottom.</p>
