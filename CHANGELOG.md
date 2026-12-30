@@ -4,6 +4,20 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.32 (2026-12-30)
+
+**Turning the app lock off:** a sign-in that was renewed at that very moment could be lost, and JellyCtrl then asked to sign in again. Seen in 1.0.31 on a PC with the phone's system, with the turning off slowed down. What is saved while the lock goes off now stays readable, and if the lock stays on after all, the sign-in is locked up again.
+
+**Music that hangs:** when the server stopped sending just as you moved to another place in a song, JellyCtrl could wait at that place forever. Now it says that the song can't be played and goes on to the next one. Seen on a PC with the phone's system, with a made-up server that stops sending.
+
+**Very large text:** the hints in empty fields get smaller letters instead of being cut off, long names of fields in the server's settings stand above the field, and of tabs and filters the chosen one is always in view.
+
+**Screen readers:** the fields of "New user", of a library's options and of the server's settings are read out with their name, and the Tab key goes from field to field.
+
+**German, French and Dutch:** numbers are written with a comma, and German dates with their dot ("29. Dez. 2026").
+
+Tested on a PC with the phone's system and a made-up server: 60 pages, menus and small windows, light and dark, in normal and in very large text, in English, German and French, upright and on its side, and with very long names; a sign-in renewed while the app lock was being turned off, and with the lock staying on; the keyring shut, refused, and opened later, with and without a PIN, and with the newer keyring service oo7, new and moved over; the PIN page with a keyboard and by touch, "Forgot PIN?" refused and agreed to; a film and a song whose server stops sending while you move through them; 400 starts, half of them locked. On a Fairphone 6, with the same made-up server: the update from 1.0.31 with a PIN, a wrong and the right PIN, "Forgot PIN?" refused, five starts while locked. Not tried: a real Jellyfin server, the phone's own password prompt and fingerprint reader.
+
 ## v1.0.31 (2026-12-30)
 
 **The phone's keyring still shut** (after a start without its password, for example unlocked by finger): JellyCtrl says it is waiting, you can type the password at leisure, and your sign-in and downloads come back by themselves. "Start empty" is no longer offered there, so the list of downloads can't be emptied by mistake. A PIN typed in that time waits for the keyring and says so, instead of failing.
