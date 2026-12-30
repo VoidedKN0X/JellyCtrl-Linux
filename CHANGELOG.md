@@ -4,6 +4,10 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.33 (2026-12-31)
+
+"Forgot PIN?" now erases only once your phone's keyring is open. The keyring can ask for its password first, and that question can stay up for two minutes; before, your server and settings were already deleted while it waited (found by reading). Close the question, leave it unanswered or answer the phone's own question with no, and nothing is touched: the page says the lock is still on. On the page of a user of your server, what that person may do now has proper names in English, Dutch, French and German; before, they were the server's own English field names. "Save changes" and "Set password" stand under each other when they don't fit side by side; before, that page was wider than a narrow screen in German and French. Checked on a Fairphone 6 with made-up data and a test build of the same code: updated from 1.0.32 with a PIN, a wrong PIN refused, the right one opens, five locked starts in a row, and "Forgot PIN?" to its end. On a PC with the phone's system: every file compared before and after for each of those answers, and the pages in German and French on a window 360 px wide; saving a user's rights sends exactly the same as 1.0.32.
+
 ## v1.0.32 (2026-12-30)
 
 **Turning the app lock off:** a sign-in that was renewed at that very moment could be lost, and JellyCtrl then asked to sign in again. Seen in 1.0.31 on a PC with the phone's system, with the turning off slowed down. What is saved while the lock goes off now stays readable, and if the lock stays on after all, the sign-in is locked up again.
