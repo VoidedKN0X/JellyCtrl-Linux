@@ -4,6 +4,16 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.34 (2026-12-31)
+
+**Fixed:** **A jump in some films no longer stops the picture.** On the Fairphone 6 the phone's video decoder can't take a jump in every film: any VP9 film, an HEVC film in 4K, and small H.264 films of a simple kind, as many websites and apps make them. The picture then stood still or the film ended with an error. JellyCtrl now starts such a film again at the new place, with the same sound, subtitles and speed.
+
+**Numbers in the server's settings and in "Edit metadata".** A rating typed with a comma, like 8,5, was sent as empty, so the old rating was lost, and so was a year with a letter in it. In the server's settings a number that you emptied or mistyped could be saved as one of the keys you typed on the way, and so could one in a user's rights. This was so in every version from 1.0.0 to 1.0.33. Now a comma is a decimal point, a text that is no number is marked in red, and nothing is saved until it's right. Emptying a rating or a year still removes it. If you changed numbers in the server's settings, a user's rights, or a rating or year in JellyCtrl, look at them once on your server's own web page.
+
+After a window to save a file, the app could now and then close by itself; that is fixed. In large text, a page that was open while the phone was on its side fits the screen again afterwards.
+
+Tested on a Fairphone 6 with a made-up server and made-up films: jumps forwards and back in films of these kinds, playing and paused, with a second sound track, subtitles and 1.5 times the speed; the update from 1.0.33 with a PIN, a wrong and the right PIN. On a PC with the phone's system: the numbers and lists typed key by key, emptied and mistyped, with what the server got read back, in the server's settings, a user's rights and "Edit metadata"; every settings switch changed and still there after a restart; 400 starts with and without a PIN. Not tried: a real Jellyfin server.
+
 ## v1.0.33 (2026-12-31)
 
 "Forgot PIN?" now erases only once your phone's keyring is open. The keyring can ask for its password first, and that question can stay up for two minutes; before, your server and settings were already deleted while it waited (found by reading). Close the question, leave it unanswered or answer the phone's own question with no, and nothing is touched: the page says the lock is still on. On the page of a user of your server, what that person may do now has proper names in English, Dutch, French and German; before, they were the server's own English field names. "Save changes" and "Set password" stand under each other when they don't fit side by side; before, that page was wider than a narrow screen in German and French. Checked on a Fairphone 6 with made-up data and a test build of the same code: updated from 1.0.32 with a PIN, a wrong PIN refused, the right one opens, five locked starts in a row, and "Forgot PIN?" to its end. On a PC with the phone's system: every file compared before and after for each of those answers, and the pages in German and French on a window 360 px wide; saving a user's rights sends exactly the same as 1.0.32.
