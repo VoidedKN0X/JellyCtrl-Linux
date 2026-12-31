@@ -4,6 +4,16 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.35 (2026-12-31)
+
+**Fixed:** **A new sort name is taken over.** "Edit metadata" sent the sort name in a field that Jellyfin only fills in itself, so the server kept the old one without a word. It now goes where Jellyfin reads it, and emptying it brings back Jellyfin's own.
+
+- A release date that is no date (like 1.5.2020) is marked in red and not saved; it has to be year-month-day, like 2020-05-01.
+- After an edit the page behind the editor shows the new title, year and rating as soon as the server answers and stays where you had scrolled to; the library, too. A deleted film leaves the library and the search results, and marking something watched shows on its card there.
+- The user list shows a new name or a deleted user as soon as you come back to it.
+
+Tested on a PC with the phone's system against a stand-in server that takes over the sort name as Jellyfin does: sort name set, emptied and left alone, a wrong and a right date, title and rating changed with the film page and the library behind them, a slow server, a film and a user deleted, a user renamed. On a Fairphone 6: the update from 1.0.34 with a PIN, a wrong and the right PIN, a title, a sort name and a date edited with the new title on the page, and locking again.
+
 ## v1.0.34 (2026-12-31)
 
 **Fixed:** **A jump in some films no longer stops the picture.** On the Fairphone 6 the phone's video decoder can't take a jump in every film: any VP9 film, an HEVC film in 4K, and small H.264 films of a simple kind, as many websites and apps make them. The picture then stood still or the film ended with an error. JellyCtrl now starts such a film again at the new place, with the same sound, subtitles and speed.

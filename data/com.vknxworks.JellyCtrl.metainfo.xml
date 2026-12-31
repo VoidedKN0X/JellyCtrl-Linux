@@ -97,6 +97,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.35" date="2026-12-31">
+      <description>
+        <p>A new sort name is taken over. "Edit metadata" sent the sort name in a field that Jellyfin only fills in itself, so the server kept the old one without a word. It now goes where Jellyfin reads it, and emptying it brings back Jellyfin's own.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.35</url>
+    </release>
     <release version="1.0.34" date="2026-12-31">
       <description>
         <p>A jump in some films no longer stops the picture. On the Fairphone 6 the phone's video decoder can't take a jump in every film: any VP9 film, an HEVC film in 4K, and small H.264 films of a simple kind, as many websites and apps make them. The picture then stood still or the film ended with an error. JellyCtrl now starts such a film again at the new place, with the same sound, subtitles and speed.</p>
