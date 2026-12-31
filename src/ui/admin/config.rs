@@ -11,7 +11,7 @@ use serde_json::Value;
 #[cfg(feature = "testhooks")]
 use serde_json::json;
 
-use super::{client, json_fields_editor, loader, page, run};
+use super::{client, json_fields_editor, loader, numbers_right, page, run};
 use crate::api::admin::{merged, saving};
 use crate::i18n::t;
 use crate::ui::widgets;
@@ -35,8 +35,11 @@ pub fn open(win: &Window, section: &'static str, title: &str) {
     );
     let (pg, header) = page(title, &stack, false);
     header.pack_end(&save);
-    let w = win.clone();
+    let (w, st) = (win.clone(), stack.downgrade());
     save.connect_clicked(move |b| {
+        if !st.upgrade().is_some_and(|s| numbers_right(&w, &s)) {
+            return;
+        }
         let Some((shown, obj)) = edited.borrow().clone() else { return };
         let Ok(c) = client() else { return };
         let cfg = obj.borrow().clone();

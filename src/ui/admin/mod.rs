@@ -177,9 +177,9 @@ fn field_kind(key: &str, v: &Value) -> FieldKind {
     }
 }
 
-/// "12" → 12, "1.5" → 1.5, anything else → None (the field keeps its value).
+/// "12" → 12, "1.5" and "1,5" → 1.5, anything else → None (the field is marked).
 pub fn parse_number(t: &str) -> Option<Value> {
-    let t = t.trim();
+    let t = &t.trim().replace(',', ".");
     if let Ok(i) = t.parse::<i64>() {
         return Some(json!(i));
     }
@@ -189,6 +189,32 @@ pub fn parse_number(t: &str) -> Option<Value> {
 /// "a, b,,c" → ["a","b","c"].
 pub fn parse_list(t: &str) -> Value {
     Value::Array(t.split(',').map(str::trim).filter(|s| !s.is_empty()).map(|s| json!(s)).collect())
+}
+
+/// Marks a field whose text is no number.
+pub(super) fn mark_number(e: &adw::EntryRow, right: bool) {
+    if right {
+        e.remove_css_class("error");
+    } else {
+        e.add_css_class("error");
+    }
+    e.upcast_ref::<gtk::Widget>().update_state(&[gtk::accessible::State::Invalid(if right { gtk::AccessibleInvalidState::False } else { gtk::AccessibleInvalidState::True })]);
+}
+
+/// The first field of the page that is marked.
+fn marked(w: &gtk::Widget) -> Option<adw::EntryRow> {
+    if let Some(e) = w.downcast_ref::<adw::EntryRow>().filter(|e| e.has_css_class("error")) {
+        return Some(e.clone());
+    }
+    std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| marked(&c))
+}
+
+/// Whether every number of the page is one; else the field is shown and nothing is to be saved.
+pub(super) fn numbers_right(win: &Window, page: &impl IsA<gtk::Widget>) -> bool {
+    let Some(e) = marked(page.upcast_ref()) else { return true };
+    e.grab_focus();
+    win.toast(if e.input_purpose() == gtk::InputPurpose::Digits { t("Enter a whole number") } else { t("Enter a number") });
+    false
 }
 
 /// A field's long name stands above it at large text; else it fits in the field, in smaller letters if need be.
@@ -231,11 +257,12 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], name:
                 let r = adw::EntryRow::builder().title(glib::markup_escape_text(&title)).text(value.to_string()).input_purpose(gtk::InputPurpose::Number).build();
                 crate::ui::hint::fits(&r);
                 name_room(&group, &r);
-                let s = set.clone();
+                let (s, old) = (set.clone(), value.clone());
                 r.connect_changed(move |e| {
-                    if let Some(n) = parse_number(&e.text()) {
-                        s(n);
-                    }
+                    let n = parse_number(&e.text());
+                    mark_number(e, n.is_some());
+                    // (No number: the value from before, never one of the keys typed on the way.)
+                    s(n.unwrap_or_else(|| old.clone()));
                 });
                 group.add(&r);
             }
@@ -253,8 +280,8 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], name:
                 let r = adw::EntryRow::builder().title(glib::markup_escape_text(&title)).text(value.as_str().unwrap_or("")).build();
                 crate::ui::hint::fits(&r);
                 name_room(&group, &r);
-                let s = set.clone();
-                r.connect_changed(move |e| s(json!(e.text().to_string())));
+                let (s, unset) = (set.clone(), value.is_null());
+                r.connect_changed(move |e| s(if unset && e.text().is_empty() { Value::Null } else { json!(e.text().to_string()) }));
                 group.add(&r);
             }
             FieldKind::TextList => {
@@ -616,7 +643,10 @@ mod tests {
         assert_eq!(field_kind("Nested", &json!({"A": 1})), FieldKind::Skipped);
         assert_eq!(parse_number("12"), Some(json!(12)));
         assert_eq!(parse_number("1.5"), Some(json!(1.5)));
-        assert_eq!(parse_number("x"), None);
+        assert_eq!(parse_number(" 12,75 "), Some(json!(12.75)));
+        for wrong in ["x", "", "12x", "1,2,3", "inf", "NaN"] {
+            assert_eq!(parse_number(wrong), None, "{wrong}");
+        }
         assert_eq!(parse_list(" a, b,,c "), json!(["a", "b", "c"]));
     }
 }

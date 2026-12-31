@@ -9,7 +9,7 @@ use adw::prelude::*;
 use gtk::glib;
 use serde_json::{Value, json};
 
-use super::{Reload, client, json_fields_editor, loader, page, run, section_title, with_fab};
+use super::{Reload, client, json_fields_editor, loader, numbers_right, page, run, section_title, with_fab};
 use crate::api::admin::with;
 use crate::api::admin::VirtualFolderInfo;
 use crate::api::models::UserDto;
@@ -160,8 +160,11 @@ pub(super) fn user_page(win: &Window, id: &str, user: Value, libs: Vec<VirtualFo
     }
     body.append(&buttons);
     {
-        let (w, id, shown, policy, name, reload) = (win.clone(), id.to_string(), shown.clone(), policy.clone(), name.clone(), reload.clone());
+        let (w, id, shown, policy, name, reload, me) = (win.clone(), id.to_string(), shown.clone(), policy.clone(), name.clone(), reload.clone(), body.downgrade());
         save.connect_clicked(move |_| {
+            if !me.upgrade().is_some_and(|b| numbers_right(&w, &b)) {
+                return;
+            }
             let Ok(c) = client() else { return };
             let new_name = name.text().to_string();
             let rename = new_name != original_name;

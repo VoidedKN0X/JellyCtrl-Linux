@@ -8,6 +8,9 @@
 //! picture tells. Such a video is started again at the new position instead, and at a start further in
 //! nothing from the beginning reaches the decoder: its first buffer asks for the seek, which goes to
 //! the demuxer before anything is decoded.
+//!
+//! A second fault of the phone's decoder ([jump_fails]): after a jump in some films it gives an error, or no picture
+//! comes any more. Those are started again at the new position as well.
 
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Condvar, Mutex};
@@ -33,6 +36,7 @@ pub struct Gate {
     early: AtomicBool,
     /// Reads that file.
     subtitles: Mutex<Option<gst::Element>>,
+    /// It hangs or fails at a jump.
     hangs: AtomicBool,
     /// A V4L2 decoder is there, its first picture isn't.
     unknown: AtomicBool,
@@ -104,6 +108,21 @@ impl Jump {
         {
             self.lost.store(true, SeqCst);
         }
+    }
+}
+
+/// Whether nothing comes from the phone's decoder after a jump in a film of this kind and size (seen on the Fairphone 6):
+/// any VP9 film, an HEVC film bigger than Full HD with a side that isn't a multiple of 32, like 3840 x 2160, and an H.264
+/// film of the baseline or constrained baseline profile that says level 3, of any size (as many small films from the web
+/// are; other levels don't, and neither do main and high).
+fn jump_fails(film: &gst::StructureRef, width: i32, height: i32) -> bool {
+    let is = |field: &str, what: &[&str]| film.get::<&str>(field).is_ok_and(|v| what.contains(&v));
+    let big = i64::from(width) * i64::from(height) > 1920 * 1088 || width.max(height) > 1920;
+    match film.name().as_str() {
+        "video/x-vp9" => true,
+        "video/x-h265" => big && (width % 32 != 0 || height % 32 != 0),
+        "video/x-h264" => is("level", &["3"]) && is("profile", &["baseline", "constrained-baseline"]),
+        _ => false,
     }
 }
 
@@ -287,7 +306,7 @@ impl Gate {
 
     fn watch_size(self: &Arc<Self>, el: &gst::Element) {
         let Some(pad) = el.static_pad("src") else { return };
-        let gate = self.clone();
+        let (gate, from) = (self.clone(), el.static_pad("sink").map(|p| p.downgrade()));
         pad.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
             let pad_size = |_: &gst::Buffer, _: &gst::PadProbeInfo| {
                 let caps = pad.current_caps()?;
@@ -302,8 +321,10 @@ impl Gate {
                 let dims = pad_size(b, info);
                 gate.small.store(dims.is_some_and(|(w, h)| w * h <= 854 * 480), SeqCst);
                 gate.unknown.store(false, SeqCst);
+                let film = from.as_ref().and_then(|p| p.upgrade()?.current_caps());
+                let fails = film.is_some_and(|c| c.structure(0).zip(dims).is_some_and(|(s, (w, h))| jump_fails(s, w, h)));
                 // Its size is trimmed now; on the way back to the pool it gets all of its memory again.
-                gate.hangs.store(size > 0 && size != b.maxsize(), SeqCst);
+                gate.hangs.store(fails || size > 0 && size != b.maxsize(), SeqCst);
             }
             gst::PadProbeReturn::Remove
         });
@@ -313,6 +334,36 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn films_that_start_again_at_a_jump() {
+        gst::init().unwrap();
+        let film = |kind: &str, profile: &str, level: &str| gst::Structure::builder(kind).field("profile", profile).field("level", level).build();
+        for (kind, profile, level, w, h) in [
+            ("video/x-vp9", "0", "3", 1280, 720),
+            ("video/x-vp9", "0", "2.1", 640, 360),
+            ("video/x-h264", "constrained-baseline", "3", 640, 360),
+            ("video/x-h264", "baseline", "3", 1280, 720),
+            ("video/x-h265", "main", "5", 3840, 2160),
+            ("video/x-h265", "main-10", "5", 3840, 1680),
+        ] {
+            assert!(jump_fails(&film(kind, profile, level), w, h), "{kind} {profile} {level} {w} x {h}");
+        }
+        for (kind, profile, level, w, h) in [
+            ("video/x-h265", "main", "4", 1920, 1080),
+            ("video/x-h265", "main", "5", 3840, 1600),
+            ("video/x-h265", "main", "5", 2560, 1440),
+            ("video/x-h264", "constrained-baseline", "2.2", 640, 360),
+            ("video/x-h264", "constrained-baseline", "3.1", 1280, 720),
+            ("video/x-h264", "baseline", "4", 1920, 1080),
+            ("video/x-h264", "high", "5.1", 3840, 2160),
+            ("video/x-h264", "high", "3", 640, 360),
+            ("video/x-h264", "main", "3", 640, 360),
+        ] {
+            assert!(!jump_fails(&film(kind, profile, level), w, h), "{kind} {profile} {level} {w} x {h}");
+        }
+        assert!(!jump_fails(&gst::Structure::new_empty("video/x-h264"), 640, 360));
+    }
 
     const LINES: &str = "1\n00:00:00,000 --> 00:00:02,000\nfirst\n\n2\n00:00:24,000 --> 00:00:27,000\nthere\n\n3\n00:00:28,000 --> 00:00:30,000\nlater\n";
 

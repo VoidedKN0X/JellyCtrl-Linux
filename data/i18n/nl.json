@@ -180,6 +180,8 @@
 "Edit metadata": "Metadata bewerken",
 "Enabled - restart the server to apply": "Ingeschakeld - herstart de server om het toe te passen",
 "Ends {a0}": "Eindigt om {a0}",
+"Enter a number": "Geef een getal in",
+"Enter a whole number": "Geef een geheel getal in",
 "Enter the address of your Jellyfin server, the same one you'd type in a browser.": "Geef het adres van je Jellyfin-server in, hetzelfde dat je in een browser zou typen.",
 "Enter the same PIN again": "Geef dezelfde pincode nog eens in",
 "Enter your PIN": "Geef je pincode in",

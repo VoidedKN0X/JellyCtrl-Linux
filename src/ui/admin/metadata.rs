@@ -10,13 +10,14 @@ use adw::prelude::*;
 use gtk::glib;
 use serde_json::{Value, json};
 
-use super::{client, humanize_key, loader, page, run};
+use super::{client, humanize_key, loader, mark_number, numbers_right, page, run};
 use crate::api::admin::{merged, saving};
 use crate::i18n::{f, t};
 use crate::ui::widgets::{self, Group};
 use crate::ui::window::Window;
 
 pub const KEYS: [&str; 12] = ["Name", "OriginalTitle", "SortName", "Overview", "ProductionYear", "PremiereDate", "OfficialRating", "CommunityRating", "CriticRating", "Genres", "Tags", "Studios"];
+const NUMBERS: [&str; 3] = ["ProductionYear", "CommunityRating", "CriticRating"];
 const LISTS: [&str; 3] = ["Genres", "Tags", "Studios"];
 
 /// The text shown for each field.
@@ -42,6 +43,18 @@ fn opt(s: &str) -> Value {
     if s.trim().is_empty() { Value::Null } else { json!(s) }
 }
 
+/// The number typed for `k`: null for an empty field, None when the text is no number ("8,5" is one).
+fn number(k: &str, s: &str) -> Option<Value> {
+    let s = s.trim();
+    if s.is_empty() {
+        return Some(Value::Null);
+    }
+    if k == "ProductionYear" {
+        return s.parse::<i64>().ok().map(|y| json!(y));
+    }
+    s.replace(',', ".").parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| json!(x))
+}
+
 /// `raw` with the edited fields set (withValues): blanks become null, numbers parsed, lists split.
 pub fn updated_item(raw: &Value, f: &HashMap<String, String>) -> Value {
     let get = |k: &str| f.get(k).cloned().unwrap_or_default();
@@ -54,11 +67,14 @@ pub fn updated_item(raw: &Value, f: &HashMap<String, String>) -> Value {
     m.insert("OriginalTitle".into(), opt(&get("OriginalTitle")));
     m.insert("SortName".into(), opt(&get("SortName")));
     m.insert("Overview".into(), json!(get("Overview")));
-    m.insert("ProductionYear".into(), get("ProductionYear").trim().parse::<i64>().map(|y| json!(y)).unwrap_or(Value::Null));
     m.insert("PremiereDate".into(), opt(&get("PremiereDate")));
     m.insert("OfficialRating".into(), opt(&get("OfficialRating")));
-    m.insert("CommunityRating".into(), get("CommunityRating").trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| json!(x)).unwrap_or(Value::Null));
-    m.insert("CriticRating".into(), get("CriticRating").trim().parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| json!(x)).unwrap_or(Value::Null));
+    for k in NUMBERS {
+        // (No number: the item keeps what it had. The page doesn't save then.)
+        if let Some(v) = number(k, &get(k)) {
+            m.insert(k.into(), v);
+        }
+    }
     m.insert("Genres".into(), json!(list(&get("Genres"))));
     m.insert("Tags".into(), json!(list(&get("Tags"))));
     m.insert("Studios".into(), Value::Array(list(&get("Studios")).into_iter().map(|s| json!({"Name": s})).collect()));
@@ -96,8 +112,9 @@ pub(super) fn form(win: &Window, id: &str, raw: Value) -> gtk::Widget {
         let e = adw::EntryRow::builder().title(glib::markup_escape_text(&title)).text(texts.get(k).map(String::as_str).unwrap_or("")).build();
         crate::ui::hint::fits(&e);
         super::name_room(&g, &e);
-        if matches!(k, "ProductionYear" | "CommunityRating" | "CriticRating") {
-            e.set_input_purpose(gtk::InputPurpose::Number);
+        if NUMBERS.contains(&k) {
+            e.set_input_purpose(if k == "ProductionYear" { gtk::InputPurpose::Digits } else { gtk::InputPurpose::Number });
+            e.connect_changed(move |e| mark_number(e, number(k, &e.text()).is_some()));
         }
         g.add(&e);
         entries.push((k.to_string(), e));
@@ -123,6 +140,9 @@ pub(super) fn form(win: &Window, id: &str, raw: Value) -> gtk::Widget {
     let entries = Rc::new(entries);
     let (w, id, me) = (win.clone(), id.to_string(), body.downgrade());
     save.connect_clicked(move |_| {
+        if !me.upgrade().is_some_and(|b| numbers_right(&w, &b)) {
+            return;
+        }
         let mut fields: HashMap<String, String> = entries.iter().map(|(k, e)| (k.clone(), e.text().to_string())).collect();
         let b = overview.buffer();
         fields.insert("Overview".into(), b.text(&b.start_iter(), &b.end_iter(), false).to_string());
@@ -176,5 +196,20 @@ mod tests {
         assert_eq!(u["ProviderIds"], json!({"Tmdb": "603"}));
         assert_eq!(u["LockedFields"], json!(["Name"]));
         assert_eq!(u["Id"], json!("abc"));
+        // A comma is a decimal point, an emptied field is emptied, text that is no number changes nothing.
+        for (k, typed, saved) in [
+            ("CommunityRating", "8,5", json!(8.5)),
+            ("CommunityRating", "8.5", json!(8.5)),
+            ("CommunityRating", " ", Value::Null),
+            ("CommunityRating", "8,5x", json!(7.5)),
+            ("ProductionYear", "2001", json!(2001)),
+            ("ProductionYear", "", Value::Null),
+            ("ProductionYear", "199a", json!(1999)),
+            ("ProductionYear", "19,99", json!(1999)),
+        ] {
+            let mut f = texts.clone();
+            f.insert(k.into(), typed.into());
+            assert_eq!(updated_item(&raw, &f)[k], saved, "{k}: {typed}");
+        }
     }
 }

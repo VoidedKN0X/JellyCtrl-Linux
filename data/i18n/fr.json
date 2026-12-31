@@ -180,6 +180,8 @@
 "Edit metadata": "Modifier les métadonnées",
 "Enabled - restart the server to apply": "Activé - redémarrez le serveur pour appliquer",
 "Ends {a0}": "Fin à {a0}",
+"Enter a number": "Saisissez un nombre",
+"Enter a whole number": "Saisissez un nombre entier",
 "Enter the address of your Jellyfin server, the same one you'd type in a browser.": "Saisissez l'adresse de votre serveur Jellyfin, celle que vous taperiez dans un navigateur.",
 "Enter the same PIN again": "Saisissez à nouveau le même code PIN",
 "Enter your PIN": "Saisissez votre code PIN",
