@@ -191,7 +191,7 @@ pub fn parse_list(t: &str) -> Value {
     Value::Array(t.split(',').map(str::trim).filter(|s| !s.is_empty()).map(|s| json!(s)).collect())
 }
 
-/// Marks a field whose text is no number.
+/// Marks a field whose text is no number (or no date).
 pub(super) fn mark_number(e: &adw::EntryRow, right: bool) {
     if right {
         e.remove_css_class("error");
@@ -213,7 +213,11 @@ fn marked(w: &gtk::Widget) -> Option<adw::EntryRow> {
 pub(super) fn numbers_right(win: &Window, page: &impl IsA<gtk::Widget>) -> bool {
     let Some(e) = marked(page.upcast_ref()) else { return true };
     e.grab_focus();
-    win.toast(if e.input_purpose() == gtk::InputPurpose::Digits { t("Enter a whole number") } else { t("Enter a number") });
+    win.toast(match e.input_purpose() {
+        gtk::InputPurpose::Digits => t("Enter a whole number"),
+        gtk::InputPurpose::Number => t("Enter a number"),
+        _ => t("Enter the date as year-month-day, like 2020-05-01"),
+    });
     false
 }
 

@@ -10,7 +10,7 @@ use gtk::glib;
 use serde_json::{Value, json};
 
 use super::{Reload, client, json_fields_editor, loader, numbers_right, page, run, section_title, with_fab};
-use crate::api::admin::with;
+use crate::api::admin::{saving, with};
 use crate::api::admin::VirtualFolderInfo;
 use crate::api::models::UserDto;
 use crate::i18n::{f, t};
@@ -26,11 +26,25 @@ pub const HIDDEN_POLICY: [&str; 14] = [
 
 pub fn open(win: &Window) {
     let w = win.clone();
-    let (stack, reload) = loader(|| async { client()?.all_users().await }, move |users, reload| list(&w, users, reload));
+    let (stack, reload) = loader(
+        || async {
+            // (Not before a save that is still on its way.)
+            let _turn = saving().await;
+            client()?.all_users().await
+        },
+        move |users, reload| list(&w, users, reload),
+    );
     let w = win.clone();
     let r = reload.clone();
     let body = with_fab(&widgets::scroll(&stack), t("Add user"), "list-add-symbolic", move || create(&w, r.clone()));
     let (pg, _) = page(t("Users"), &body, true);
+    // Back from a user's page: the name and the rights may have changed there, or the user was deleted.
+    let first = std::cell::Cell::new(true);
+    pg.connect_showing(move |_| {
+        if !first.replace(false) {
+            reload();
+        }
+    });
     win.push(&pg);
 }
 

@@ -87,6 +87,7 @@ pub fn tab(win: &Window) -> gtk::Widget {
             if has {
                 if let Some((_, r)) = last.borrow_mut().as_mut() {
                     for (_, items) in r.iter_mut() {
+                        items.retain(|i| !(ch.gone && Item::same_id(&i.id, &ch.item_id)));
                         for i in items.iter_mut() {
                             ch.apply(i);
                         }

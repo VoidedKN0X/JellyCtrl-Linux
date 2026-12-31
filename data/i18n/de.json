@@ -182,6 +182,7 @@
 "Ends {a0}": "Endet um {a0}",
 "Enter a number": "Gib eine Zahl ein",
 "Enter a whole number": "Gib eine ganze Zahl ein",
+"Enter the date as year-month-day, like 2020-05-01": "Gib das Datum als Jahr-Monat-Tag ein, z. B. 2020-05-01",
 "Enter the address of your Jellyfin server, the same one you'd type in a browser.": "Gib die Adresse deines Jellyfin-Servers ein, dieselbe, die du im Browser eingeben würdest.",
 "Enter the same PIN again": "Gib dieselbe PIN noch einmal ein",
 "Enter your PIN": "Gib deine PIN ein",

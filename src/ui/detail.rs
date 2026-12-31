@@ -198,12 +198,17 @@ pub fn open(win: &Window, id: &str) {
     let page = adw::NavigationPage::builder().title("JellyCtrl").tag(format!("item-{id}")).child(&tv).build();
     let reload: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
     let busy = Rc::new(Cell::new(false));
+    // Asked for while it was loading: what is on its way may be from before the change, so once more after it.
+    let again_after = Rc::new(Cell::new(false));
     let f: Rc<dyn Fn()> = {
         let (win, id, sc, stack, reload, busy, page) = (win.clone(), id.to_string(), sc.clone(), stack.clone(), reload.clone(), busy.clone(), page.downgrade());
+        let late = again_after;
         Rc::new(move || {
             if busy.replace(true) {
+                late.set(true);
                 return;
             }
+            let late = late.clone();
             let (win, id, sc, stack, reload, busy, page) = (win.clone(), id.clone(), sc.clone(), stack.clone(), reload.clone(), busy.clone(), page.clone());
             rt::spawn_local(async move {
                 let Ok(c) = accounts::require() else {
@@ -246,6 +251,12 @@ pub fn open(win: &Window, id: &str) {
                         stack.set_visible_child_name("error");
                     }
                 }
+                if late.take() {
+                    let f = reload.borrow().clone();
+                    if let Some(f) = f {
+                        f();
+                    }
+                }
             });
         })
     };
@@ -259,7 +270,13 @@ pub fn open(win: &Window, id: &str) {
     // Watched and favourite changes made here or anywhere else refresh the page.
     {
         let f = f.clone();
-        crate::ui::events::watch(&stack, move |_| f());
+        let id = id.to_string();
+        crate::ui::events::watch(&stack, move |ch| {
+            // (The page of what was deleted closes.)
+            if !(ch.gone && Item::same_id(&id, &ch.item_id)) {
+                f();
+            }
+        });
     }
     win.push(&page);
 }
@@ -937,6 +954,7 @@ fn more_sheet(win: &Window, d: &Detail, resume_ms: i64, is_video: bool, play_vid
                         if w3.nav().visible_page().and_then(|p| p.tag()).is_some_and(|t| t == format!("item-{id2}")) {
                             w3.pop();
                         }
+                        crate::ui::events::deleted(&id2);
                     });
                 });
             })

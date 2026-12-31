@@ -348,17 +348,29 @@ impl PagedGrid {
                 }
             });
         }
-        // Watched and favourite changes show on the cards at once.
+        // Watched and favourite changes, edited details and deleted items show on the cards at once.
         {
-            let store = store.clone();
+            let (store, me2) = (store.clone(), Rc::downgrade(&me));
             crate::ui::events::watch(&me.root, move |ch| {
                 for i in 0..store.n_items() {
                     let Some(o) = store.item(i) else { continue };
                     let Some(b) = o.downcast_ref::<gtk::glib::BoxedAnyObject>() else { continue };
                     let hit = Item::same_id(&b.borrow::<Item>().id, &ch.item_id);
+                    if hit && ch.gone {
+                        store.remove(i);
+                        if let Some(me) = me2.upgrade() {
+                            let t = (me.total.get() - 1).max(0);
+                            me.total.set(t);
+                            me.count.set_label(&crate::i18n::p("{n} item", "{n} items", t as i64, &[]));
+                            me.count.set_visible(t > 0);
+                        }
+                        return;
+                    }
                     if hit {
-                        ch.apply(&mut b.borrow_mut::<Item>());
-                        store.items_changed(i, 1, 1);
+                        // (A new object: the grid keeps the card of one it already shows.)
+                        let mut item = b.borrow::<Item>().clone();
+                        ch.apply(&mut item);
+                        store.splice(i, 1, &[gtk::glib::BoxedAnyObject::new(item)]);
                     }
                 }
             });
