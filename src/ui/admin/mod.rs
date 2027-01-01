@@ -13,7 +13,7 @@ mod users;
 #[cfg(feature = "testhooks")]
 mod samples;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use adw::prelude::*;
@@ -284,6 +284,20 @@ pub(super) fn name_room(group: &Group, e: &impl IsA<adw::EntryRow>) {
     }
 }
 
+fn unset_name(name: &str) -> String {
+    format!("{name} · {}", t("Not set"))
+}
+
+/// "Not set" stands beside the name of a field only while nothing is in it.
+fn say_unset(e: &impl IsA<adw::EntryRow>, name: String) {
+    let empty = Cell::new(true);
+    e.as_ref().connect_changed(move |e| {
+        if empty.replace(e.text().is_empty()) != empty.get() {
+            widgets::rename(e, &if empty.get() { unset_name(&name) } else { name.clone() });
+        }
+    });
+}
+
 /// Edits the simple fields (switches, numbers, text, lists of text) of a JSON settings object in
 /// place. Nested objects aren't shown and are kept as they are, so saving never drops a setting.
 /// `name`: what a field is called on the page. `also`: shown as not set when the answer leaves them out (Jellyfin does
@@ -334,11 +348,14 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], also:
                 group.add(&r);
             }
             FieldKind::MaybeNumber => {
-                let title = if value.is_null() { format!("{title} · {}", t("Not set")) } else { title };
+                let (name, title) = (title.clone(), if value.is_null() { unset_name(&title) } else { title });
                 let text = if value.is_null() { String::new() } else { value.to_string() };
                 let r = adw::EntryRow::builder().title(glib::markup_escape_text(&title)).text(text).input_purpose(gtk::InputPurpose::Digits).build();
                 crate::ui::hint::fits(&r);
                 name_room(&group, &r);
+                if value.is_null() {
+                    say_unset(&r, name);
+                }
                 let (s, old) = (set.clone(), value.clone());
                 r.connect_changed(move |e| {
                     let n = parse_maybe(&e.text());
@@ -350,19 +367,25 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], also:
             FieldKind::Kept => group.add(&adw::ActionRow::builder().title(glib::markup_escape_text(&title)).subtitle(glib::markup_escape_text(value.as_str().filter(|v| !v.is_empty()).unwrap_or(t("Not set")))).build()),
             FieldKind::Unset => group.add(&adw::ActionRow::builder().title(glib::markup_escape_text(&title)).subtitle(t("Not set")).build()),
             FieldKind::Secret => {
-                let title = if value.is_null() { format!("{title} · {}", t("Not set")) } else { title };
+                let (name, title) = (title.clone(), if value.is_null() { unset_name(&title) } else { title });
                 let r = adw::PasswordEntryRow::builder().title(glib::markup_escape_text(&title)).text(value.as_str().unwrap_or("")).build();
                 crate::ui::hint::fits(&r);
                 name_room(&group, &r);
+                if value.is_null() {
+                    say_unset(&r, name);
+                }
                 let s = set.clone();
                 r.connect_changed(move |e| s(json!(e.text().to_string())));
                 group.add(&r);
             }
             FieldKind::Text => {
-                let title = if value.is_null() { format!("{title} · {}", t("Not set")) } else { title };
+                let (name, title) = (title.clone(), if value.is_null() { unset_name(&title) } else { title });
                 let r = adw::EntryRow::builder().title(glib::markup_escape_text(&title)).text(value.as_str().unwrap_or("")).build();
                 crate::ui::hint::fits(&r);
                 name_room(&group, &r);
+                if value.is_null() {
+                    say_unset(&r, name);
+                }
                 let (s, unset) = (set.clone(), value.is_null());
                 r.connect_changed(move |e| s(if unset && e.text().is_empty() { Value::Null } else { json!(e.text().to_string()) }));
                 group.add(&r);

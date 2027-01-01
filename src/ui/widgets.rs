@@ -173,6 +173,18 @@ pub fn name_above(list: &gtk::ListBox, e: &impl IsA<adw::EntryRow>) {
     said_as(e, plain.as_ref().unwrap_or(&name));
 }
 
+/// Another name for a field, wherever it stands now: in the field or above it ([name_above]).
+pub fn rename(e: &adw::EntryRow, name: &str) {
+    match e.header().and_downcast::<gtk::Label>() {
+        Some(above) if e.title().is_empty() => {
+            above.set_label(&glib::markup_escape_text(name));
+            e.upcast_ref::<gtk::ListBoxRow>().update_property(&[gtk::accessible::Property::Label(name)]);
+            said_as(e, name);
+        }
+        _ => e.set_title(&glib::markup_escape_text(name)),
+    }
+}
+
 /// The name of a field for a screen reader, where the field shows it as a hint only, or above it.
 pub fn said_as(e: &impl IsA<gtk::Editable>, name: &str) {
     let e: &gtk::Editable = e.as_ref();

@@ -47,7 +47,7 @@ fn art_picture(size: i32) -> (gtk::Overlay, Rc<dyn Fn(Option<&str>)>) {
         o.set_valign(gtk::Align::Center);
     }
     let ph = gtk::Box::builder().css_classes(["art-placeholder"]).hexpand(true).vexpand(true).build();
-    ph.append(&gtk::Image::builder().icon_name("audio-x-generic-symbolic").pixel_size((size / 3).clamp(16, 96)).css_classes(["dim-label"]).hexpand(true).valign(gtk::Align::Center).build());
+    ph.append(&gtk::Image::builder().icon_name("audio-x-generic-symbolic").pixel_size(if size > 0 { (size / 3).clamp(16, 96) } else { 48 }).css_classes(["dim-label"]).hexpand(true).valign(gtk::Align::Center).build());
     o.set_child(Some(&ph));
     let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).hexpand(true).vexpand(true).build();
     o.add_overlay(&pic);
@@ -181,6 +181,8 @@ pub fn open_now_playing(win: &Window) {
     let aspect = gtk::AspectFrame::builder().ratio(1.0).obey_child(false).child(&art).margin_top(12).build();
     art.set_hexpand(true);
     art.set_vexpand(true);
+    // (With little room it gets smaller, never a dot.)
+    art.set_size_request(64, 64);
     art.add_css_class("np-art");
     let art_click = gtk::GestureClick::new();
     let w2 = win.clone();
