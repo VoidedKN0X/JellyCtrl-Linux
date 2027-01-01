@@ -97,6 +97,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.39" date="2027-01-01">
+      <description>
+        <p>- Now playing: with very large text and a small window the cover shrank to a dot. It now keeps a readable size, and the note shown for an album without a cover is bigger</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.39</url>
+    </release>
     <release version="1.0.38" date="2027-01-01">
       <description>
         <p>Server settings that Jellyfin leaves out of its answer while they are empty can now be filled in. They were missing from the app's pages: the login message and the style sheet under Branding, the folders for recordings and the program that runs after a recording under Live TV, the folder for transcoding and the one for fonts, and the cache folder. They are only sent once something is typed there.</p>

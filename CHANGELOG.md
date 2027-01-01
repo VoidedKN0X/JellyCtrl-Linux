@@ -4,6 +4,13 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.39 (2027-01-01)
+
+- Now playing: with very large text and a small window the cover shrank to a dot. It now keeps a readable size, and the note shown for an album without a cover is bigger
+- Server settings: "Not set" beside the name of a field goes away while there is something in it, also for a screen reader
+
+Seen on a PC with the phone's system, with a made-up server: the page with long names in three text sizes on four window sizes; two settings pages, typed in and emptied again, in English and in German with twice the text size; 40 pages in German and French on a screen of 360 points; 400 starts. On a Fairphone 6: the update from the version before with a PIN, a wrong and the right PIN, and two more locked starts. Not seen on the phone itself: these two pages
+
 ## v1.0.38 (2027-01-01)
 
 **Fixed:** **Server settings that Jellyfin leaves out of its answer while they are empty can now be filled in.** They were missing from the app's pages: the login message and the style sheet under Branding, the folders for recordings and the program that runs after a recording under Live TV, the folder for transcoding and the one for fonts, and the cache folder. They are only sent once something is typed there.
