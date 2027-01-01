@@ -167,6 +167,8 @@ enum FieldKind {
     TextList,
     /// Null, and not known what the server takes there: shown, not edited.
     Unset,
+    /// Kept by the server itself: shown, not edited.
+    Kept,
     Skipped,
 }
 
@@ -182,6 +184,7 @@ const TEXTS: [&str; 27] = [
 
 fn field_kind(key: &str, v: &Value) -> FieldKind {
     match v {
+        _ if KEPT.contains(&key) => FieldKind::Kept,
         Value::Number(_) | Value::Null if MAYBE_NUMBERS.contains(&key) => FieldKind::MaybeNumber,
         Value::Bool(_) => FieldKind::Bool,
         Value::Number(_) => FieldKind::Number,
@@ -217,6 +220,20 @@ fn at_least(version: Option<&str>, least: (u32, u32)) -> bool {
 pub(super) fn rights_also() -> &'static [&'static str] {
     if VERSION.with_borrow(|v| at_least(v.as_deref(), (10, 11))) { &["MaxParentalRating", "MaxParentalSubRating"] } else { &["MaxParentalRating"] }
 }
+
+/// The settings Jellyfin leaves out of its answer while they aren't set: shown all the same, and only sent with a value.
+pub(super) fn config_also(section: &str) -> &'static [&'static str] {
+    match section {
+        "" => &["ActivityLogRetentionDays", "CachePath"],
+        "encoding" => &["TranscodingTempPath", "FallbackFontPath"],
+        "livetv" => &["GuideDays", "RecordingPath", "MovieRecordingPath", "SeriesRecordingPath", "RecordingPostProcessor"],
+        "branding" => &["LoginDisclaimer", "CustomCss"],
+        _ => &[],
+    }
+}
+
+/// Jellyfin keeps these itself: it refuses a whole save that changes the first, and the others only tell something.
+const KEPT: [&str; 3] = ["EncoderAppPath", "EncoderAppPathDisplay", "SplashscreenLocation"];
 
 /// "12" → 12, empty → null, anything else → None (the field is marked).
 fn parse_maybe(t: &str) -> Option<Value> {
@@ -330,6 +347,7 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], also:
                 });
                 group.add(&r);
             }
+            FieldKind::Kept => group.add(&adw::ActionRow::builder().title(glib::markup_escape_text(&title)).subtitle(glib::markup_escape_text(value.as_str().filter(|v| !v.is_empty()).unwrap_or(t("Not set")))).build()),
             FieldKind::Unset => group.add(&adw::ActionRow::builder().title(glib::markup_escape_text(&title)).subtitle(t("Not set")).build()),
             FieldKind::Secret => {
                 let title = if value.is_null() { format!("{title} · {}", t("Not set")) } else { title };
@@ -716,6 +734,13 @@ mod tests {
         }
         assert_eq!(field_kind("RecordingPath", &Value::Null), FieldKind::Text);
         assert_eq!(field_kind("SomethingNew", &Value::Null), FieldKind::Unset);
+        for key in KEPT {
+            assert_eq!((field_kind(key, &Value::Null), field_kind(key, &json!("/a"))), (FieldKind::Kept, FieldKind::Kept));
+        }
+        // What is shown although the server left it out can be filled in.
+        for key in ["", "encoding", "livetv", "branding"].into_iter().flat_map(config_also) {
+            assert!(matches!(field_kind(key, &Value::Null), FieldKind::Text | FieldKind::MaybeNumber), "{key}");
+        }
         assert_eq!(field_kind("SomethingNew", &json!("x")), FieldKind::Text);
         assert_eq!(parse_maybe(" 12 "), Some(json!(12)));
         assert_eq!(parse_maybe("0"), Some(json!(0)));

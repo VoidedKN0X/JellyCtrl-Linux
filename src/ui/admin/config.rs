@@ -70,12 +70,7 @@ fn editor(section: &str, obj: Rc<RefCell<Value>>, save: &gtk::Button) -> gtk::Wi
     banner.set_visible(false);
     body.append(&banner);
     let (b, s) = (banner.clone(), save.clone());
-    let also: &[&str] = match section {
-        "" => &["ActivityLogRetentionDays"],
-        "livetv" => &["GuideDays"],
-        _ => &[],
-    };
-    body.append(&json_fields_editor(obj, &[], also, super::humanize_key, Rc::new(move || {
+    body.append(&json_fields_editor(obj, &[], super::config_also(section), super::humanize_key, Rc::new(move || {
         b.set_visible(true);
         s.set_sensitive(true);
     })));
