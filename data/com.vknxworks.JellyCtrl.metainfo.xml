@@ -97,6 +97,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.38" date="2027-01-01">
+      <description>
+        <p>Server settings that Jellyfin leaves out of its answer while they are empty can now be filled in. They were missing from the app's pages: the login message and the style sheet under Branding, the folders for recordings and the program that runs after a recording under Live TV, the folder for transcoding and the one for fonts, and the cache folder. They are only sent once something is typed there.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.38</url>
+    </release>
     <release version="1.0.37" date="2027-01-01">
       <description>
         <p>An age limit can be taken away again. Once "Highest age rating" or "Highest age sub-rating" had a number in a user's rights, the field couldn't be emptied any more, so an age limit set in the app stayed until you changed it elsewhere. Now an empty field means "not set". The same goes for the days of the Live TV guide and of the activity log.</p>

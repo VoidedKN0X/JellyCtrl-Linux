@@ -4,6 +4,14 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.38 (2027-01-01)
+
+**Fixed:** **Server settings that Jellyfin leaves out of its answer while they are empty can now be filled in.** They were missing from the app's pages: the login message and the style sheet under Branding, the folders for recordings and the program that runs after a recording under Live TV, the folder for transcoding and the one for fonts, and the cache folder. They are only sent once something is typed there.
+
+- The path of Jellyfin's encoder is only shown now. The server refuses every save that changes it.
+
+Tested on a PC with the phone's system and a made-up server: the folders for transcoding, recordings and the cache and the login message filled in, one of them emptied again, and everything the server got compared; all pages in German with large text. On a Fairphone 6: the update from 1.0.37 with a PIN, a wrong and the right PIN, and locking again. Not tried: a real server, and the other settings of this list.
+
 ## v1.0.37 (2027-01-01)
 
 **Fixed:** **An age limit can be taken away again.** Once "Highest age rating" or "Highest age sub-rating" had a number in a user's rights, the field couldn't be emptied any more, so an age limit set in the app stayed until you changed it elsewhere. Now an empty field means "not set". The same goes for the days of the Live TV guide and of the activity log.
