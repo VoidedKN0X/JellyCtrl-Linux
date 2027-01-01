@@ -4,6 +4,15 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.36 (2027-01-01)
+
+**Fixed:** **"Now playing" fits the screen with larger text.** In German, and with other long words, the screen was wider than the phone and its right edge was cut off. The buttons for the lyrics and the next songs now stand below each other where they don't fit side by side, and so do "Play" and "Details" on the start page, which broke in the middle of a word.
+
+- Long German words break where a syllable ends.
+- A file read at the very moment it is saved for the first time no longer counts as damaged.
+
+Tested on a PC with the phone's system and a made-up server: the start page and a song with very long names playing, in German and French, on a narrow screen with normal and larger text; a missing and a damaged lock file. On a Fairphone 6: the update from 1.0.35 with a PIN, a wrong and the right PIN, and locking again. Not tried: a real server.
+
 ## v1.0.35 (2026-12-31)
 
 **Fixed:** **A new sort name is taken over.** "Edit metadata" sent the sort name in a field that Jellyfin only fills in itself, so the server kept the old one without a word. It now goes where Jellyfin reads it, and emptying it brings back Jellyfin's own.

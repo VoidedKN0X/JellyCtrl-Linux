@@ -97,6 +97,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.36" date="2027-01-01">
+      <description>
+        <p>"Now playing" fits the screen with larger text. In German, and with other long words, the screen was wider than the phone and its right edge was cut off. The buttons for the lyrics and the next songs now stand below each other where they don't fit side by side, and so do "Play" and "Details" on the start page, which broke in the middle of a word.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/JellyCtrl-Linux/releases/tag/v1.0.36</url>
+    </release>
     <release version="1.0.35" date="2026-12-31">
       <description>
         <p>A new sort name is taken over. "Edit metadata" sent the sort name in a field that Jellyfin only fills in itself, so the server kept the old one without a word. It now goes where Jellyfin reads it, and emptying it brings back Jellyfin's own.</p>
