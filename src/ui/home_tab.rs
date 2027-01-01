@@ -316,7 +316,7 @@ fn featured(win: &Window, client: &Client, items: &[Item]) -> gtk::Widget {
         if !meta.is_empty() {
             info.append(&gtk::Label::builder().label(meta.join("  ·  ")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["mono", "dim-label"]).build());
         }
-        let buttons = gtk::Box::new(if widgets::large_text() { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, 10);
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         let (w, it) = (win.clone(), item.clone());
         buttons.append(&widgets::cta(t("Play"), Some("media-playback-start-symbolic"), move |_| crate::ui::nav::play(&w, &it, false)));
         let details = gtk::Button::builder().css_classes(["secondary-button"]).build();
@@ -325,6 +325,7 @@ fn featured(win: &Window, client: &Client, items: &[Item]) -> gtk::Widget {
         crate::ui::fit::button(&details);
         details.connect_clicked(move |_| crate::ui::nav::open_item(&w, &it));
         buttons.append(&details);
+        widgets::side_by_side(&buttons, 2 * GUTTER + 40);
         info.append(&buttons);
         o.add_overlay(&info);
         let click = gtk::GestureClick::new();

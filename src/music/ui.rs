@@ -256,7 +256,7 @@ pub fn open_now_playing(win: &Window) {
         controls.append(b);
     }
     body.append(&controls);
-    let panels = gtk::Box::new(if widgets::large_text() { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, 10);
+    let panels = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     panels.set_halign(gtk::Align::Center);
     panels.set_margin_top(24);
     let lyr = gtk::Button::builder().css_classes(["panel-button"]).build();
@@ -269,6 +269,7 @@ pub fn open_now_playing(win: &Window) {
     upn.connect_clicked(move |_| queue_sheet(&w2));
     panels.append(&lyr);
     panels.append(&upn);
+    widgets::side_by_side(&panels, 40);
     body.append(&panels);
 
     let fill = {

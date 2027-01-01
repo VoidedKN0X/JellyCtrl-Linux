@@ -412,6 +412,21 @@ pub fn large_text() -> bool {
     gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()) > 98304 * 27 / 20
 }
 
+/// Two buttons stand side by side where their whole words fit next to each other, and below each other where they don't
+/// (large text, longer languages). `outer`: the margins beside them.
+pub fn side_by_side(b: &gtk::Box, outer: i32) {
+    // (Below each other until the width is known: side by side they could ask for more than the screen.)
+    if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304) {
+        b.set_orientation(gtk::Orientation::Vertical);
+    }
+    crate::ui::fit::when_sized(b, move |b, width| {
+        b.set_orientation(gtk::Orientation::Horizontal);
+        if b.measure(gtk::Orientation::Horizontal, -1).1 > width - outer {
+            b.set_orientation(gtk::Orientation::Vertical);
+        }
+    });
+}
+
 /// A row with a title and optional subtitle and icon. Not tappable.
 pub fn row(title: &str, subtitle: Option<&str>, icon: Option<&str>) -> adw::ActionRow {
     let r = adw::ActionRow::builder().title(glib::markup_escape_text(title)).build();
