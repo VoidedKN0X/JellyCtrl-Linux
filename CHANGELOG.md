@@ -4,6 +4,17 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.37 (2027-01-01)
+
+**Fixed:** **An age limit can be taken away again.** Once "Highest age rating" or "Highest age sub-rating" had a number in a user's rights, the field couldn't be emptied any more, so an age limit set in the app stayed until you changed it elsewhere. Now an empty field means "not set". The same goes for the days of the Live TV guide and of the activity log.
+
+- While one of these was not set, a number you typed was sent as text, and letters were taken without a word. Now it's sent as a number, and anything else is marked in red and not saved.
+- These fields are also shown when the server leaves them out because they're empty (the sub-rating from Jellyfin 10.11).
+- Found by reading: when the days of the activity log weren't set, saving any other general setting would have set them back to 30 on the server. They stay unset now.
+- A setting without a value that JellyCtrl doesn't know is shown as "Not set" and stays as it is.
+
+Tested on a PC in the phone's system with a stand-in server that answers as Jellyfin 12 and 10.10 do: 12, emptied, 0 and wrong texts, with everything else in the user's rights unchanged after each save; the log's days left unset while the server's name was changed; all pages in German with larger text; a damaged and a missing lock file. On a Fairphone 6: the update from 1.0.36 with a PIN, a wrong and the right one, locked again when covered. Not tried: what a real server does with it, or did with the text.
+
 ## v1.0.36 (2027-01-01)
 
 **Fixed:** **"Now playing" fits the screen with larger text.** In German, and with other long words, the screen was wider than the phone and its right edge was cut off. The buttons for the lyrics and the next songs now stand below each other where they don't fit side by side, and so do "Play" and "Details" on the start page, which broke in the middle of a word.
