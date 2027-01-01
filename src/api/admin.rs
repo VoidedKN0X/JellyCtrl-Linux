@@ -233,6 +233,16 @@ pub fn merged(shown: &Value, edited: &Value, now: &Value) -> Result<Value> {
     Ok(Value::Object(out))
 }
 
+/// The general settings as they are sent: the days the activity log is kept, when they aren't set, as null. The server
+/// leaves them out of its answer then, but takes a missing number for its usual 30 days.
+fn with_unset_days(config: &Value) -> Value {
+    let mut c = config.clone();
+    if let Some(m) = c.as_object_mut() {
+        m.entry("ActivityLogRetentionDays").or_insert(Value::Null);
+    }
+    c
+}
+
 /// Held while something is read, changed and written back whole: one at a time, or a second change
 /// read before the first was written would take that one back.
 pub async fn saving() -> tokio::sync::MutexGuard<'static, ()> {
@@ -261,7 +271,7 @@ impl Client {
         self.get("System/Configuration", &Q::new()).await
     }
     pub async fn save_server_config(&self, config: &Value) -> Result<()> {
-        self.post_unit("System/Configuration", &Q::new(), Some(config)).await
+        self.post_unit("System/Configuration", &Q::new(), Some(&with_unset_days(config))).await
     }
     /// Named sections: "encoding", "network", "branding", "livetv", "metadata", "xbmcmetadata".
     pub async fn named_config(&self, key: &str) -> Result<Value> {
@@ -444,6 +454,15 @@ mod tests {
             assert!(merged(&full, &full, &none).is_err());
             assert!(merged(&none, &full, &full).is_err());
             assert!(merged(&none, &none, &full).is_err());
+        }
+    }
+
+    #[test]
+    fn the_log_days_stay_unset() {
+        assert_eq!(with_unset_days(&json!({"ServerName": "a"})), json!({"ServerName": "a", "ActivityLogRetentionDays": null}));
+        for v in [json!(null), json!(0), json!(30)] {
+            let c = json!({"ActivityLogRetentionDays": v});
+            assert_eq!(with_unset_days(&c), c);
         }
     }
 

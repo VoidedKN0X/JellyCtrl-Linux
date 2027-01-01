@@ -160,17 +160,33 @@ pub fn is_secret_key(key: &str) -> bool {
 enum FieldKind {
     Bool,
     Number,
+    /// A whole number that may also be left empty (null for the server).
+    MaybeNumber,
     Secret,
     Text,
     TextList,
+    /// Null, and not known what the server takes there: shown, not edited.
+    Unset,
     Skipped,
 }
 
+/// The settings of these pages that are a whole number or nothing (Jellyfin 12: UserPolicy, ServerConfiguration, LiveTvOptions).
+const MAYBE_NUMBERS: [&str; 4] = ["MaxParentalRating", "MaxParentalSubRating", "ActivityLogRetentionDays", "GuideDays"];
+
+/// The settings of these pages that are a text, which may be null (the last four: in older servers).
+const TEXTS: [&str; 27] = [
+    "MetadataPath", "PreferredMetadataLanguage", "MetadataCountryCode", "ServerName", "UICulture", "TranscodingTempPath", "FallbackFontPath", "EncoderAppPath", "EncoderAppPathDisplay",
+    "VaapiDevice", "QsvDevice", "BaseUrl", "CertificatePath", "RecordingPath", "MovieRecordingPath", "SeriesRecordingPath", "RecordingPostProcessor", "RecordingPostProcessorArguments",
+    "LoginDisclaimer", "CustomCss", "SplashscreenLocation", "AuthenticationProviderId", "PasswordResetProviderId", "CachePath", "EncoderPreset", "HardwareAccelerationType", "OpenclDevice",
+];
+
 fn field_kind(key: &str, v: &Value) -> FieldKind {
     match v {
+        Value::Number(_) | Value::Null if MAYBE_NUMBERS.contains(&key) => FieldKind::MaybeNumber,
         Value::Bool(_) => FieldKind::Bool,
         Value::Number(_) => FieldKind::Number,
         Value::String(_) | Value::Null if is_secret_key(key) => FieldKind::Secret,
+        Value::Null if !TEXTS.contains(&key) => FieldKind::Unset,
         Value::String(_) | Value::Null => FieldKind::Text,
         Value::Array(a) if a.iter().all(|e| e.is_string()) => FieldKind::TextList,
         _ => FieldKind::Skipped,
@@ -184,6 +200,27 @@ pub fn parse_number(t: &str) -> Option<Value> {
         return Some(json!(i));
     }
     t.parse::<f64>().ok().filter(|f| f.is_finite()).map(|f| json!(f))
+}
+
+thread_local! {
+    /// The version of the server whose dashboard was shown last (every page with these settings is opened from it).
+    static VERSION: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Whether the server is known to be `least` (major, minor) or newer.
+fn at_least(version: Option<&str>, least: (u32, u32)) -> bool {
+    let mut parts = version.unwrap_or_default().split('.').map(|p| p.parse::<u32>().ok());
+    matches!((parts.next().flatten(), parts.next().flatten()), (Some(a), Some(b)) if (a, b) >= least)
+}
+
+/// The rights that are shown also when they aren't set. (The sub-rating is there since Jellyfin 10.11.)
+pub(super) fn rights_also() -> &'static [&'static str] {
+    if VERSION.with_borrow(|v| at_least(v.as_deref(), (10, 11))) { &["MaxParentalRating", "MaxParentalSubRating"] } else { &["MaxParentalRating"] }
+}
+
+/// "12" → 12, empty → null, anything else → None (the field is marked).
+fn parse_maybe(t: &str) -> Option<Value> {
+    if t.trim().is_empty() { Some(Value::Null) } else { t.trim().parse::<i32>().ok().map(|i| json!(i)) }
 }
 
 /// "a, b,,c" → ["a","b","c"].
@@ -232,22 +269,31 @@ pub(super) fn name_room(group: &Group, e: &impl IsA<adw::EntryRow>) {
 
 /// Edits the simple fields (switches, numbers, text, lists of text) of a JSON settings object in
 /// place. Nested objects aren't shown and are kept as they are, so saving never drops a setting.
-/// `name`: what a field is called on the page.
-pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], name: fn(&str) -> String, on_change: Reload) -> gtk::Box {
+/// `name`: what a field is called on the page. `also`: shown as not set when the answer leaves them out (Jellyfin does
+/// that with an empty one); they are only sent when something was typed.
+pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], also: &[&str], name: fn(&str) -> String, on_change: Reload) -> gtk::Box {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let group = Group::new(None);
     let snapshot = obj.borrow().clone();
-    let Some(map) = snapshot.as_object() else { return root };
+    let Some(given) = snapshot.as_object() else { return root };
+    let mut map = given.clone();
+    for key in also {
+        map.entry(*key).or_insert(Value::Null);
+    }
     let mut entries: Vec<(&String, &Value)> = map.iter().filter(|(k, _)| !hidden.contains(&k.as_str())).collect();
     entries.sort_by_key(|(k, v)| (if v.is_boolean() { 0 } else { 1 }, (*k).clone()));
     let mut skipped = 0i64;
     for (key, value) in entries {
         let title = name(key);
         let set: Rc<dyn Fn(Value)> = {
-            let (obj, key, on_change) = (obj.clone(), key.clone(), on_change.clone());
+            let (obj, key, on_change, left_out) = (obj.clone(), key.clone(), on_change.clone(), !given.contains_key(key));
             Rc::new(move |v: Value| {
                 if let Some(m) = obj.borrow_mut().as_object_mut() {
-                    m.insert(key.clone(), v);
+                    if left_out && v.is_null() {
+                        m.remove(&key);
+                    } else {
+                        m.insert(key.clone(), v);
+                    }
                 }
                 on_change();
             })
@@ -270,6 +316,21 @@ pub(crate) fn json_fields_editor(obj: Rc<RefCell<Value>>, hidden: &[&str], name:
                 });
                 group.add(&r);
             }
+            FieldKind::MaybeNumber => {
+                let title = if value.is_null() { format!("{title} · {}", t("Not set")) } else { title };
+                let text = if value.is_null() { String::new() } else { value.to_string() };
+                let r = adw::EntryRow::builder().title(glib::markup_escape_text(&title)).text(text).input_purpose(gtk::InputPurpose::Digits).build();
+                crate::ui::hint::fits(&r);
+                name_room(&group, &r);
+                let (s, old) = (set.clone(), value.clone());
+                r.connect_changed(move |e| {
+                    let n = parse_maybe(&e.text());
+                    mark_number(e, n.is_some());
+                    s(n.unwrap_or_else(|| old.clone()));
+                });
+                group.add(&r);
+            }
+            FieldKind::Unset => group.add(&adw::ActionRow::builder().title(glib::markup_escape_text(&title)).subtitle(t("Not set")).build()),
             FieldKind::Secret => {
                 let title = if value.is_null() { format!("{title} · {}", t("Not set")) } else { title };
                 let r = adw::PasswordEntryRow::builder().title(glib::markup_escape_text(&title)).text(value.as_str().unwrap_or("")).build();
@@ -377,6 +438,7 @@ pub(super) fn dashboard(win: &Window, d: Dash, reload: Reload) -> gtk::Widget {
     head.set_margin_top(12);
     head.set_margin_bottom(12);
     head.append(&gtk::Label::builder().label(d.info.server_name.clone().unwrap_or_else(|| "Jellyfin".into())).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-1"]).build());
+    VERSION.set(d.info.version.clone());
     let line: Vec<String> = [Some(f("Jellyfin {a0}", &[("a0", &d.info.version.clone().unwrap_or_default())])), d.info.operating_system_display_name.clone().or(d.info.operating_system.clone()), d.info.system_architecture.clone()]
         .into_iter()
         .flatten()
@@ -645,6 +707,22 @@ mod tests {
         assert_eq!(field_kind("Names", &json!(["a"])), FieldKind::TextList);
         assert_eq!(field_kind("Paths", &json!([{"A": 1}])), FieldKind::Skipped);
         assert_eq!(field_kind("Nested", &json!({"A": 1})), FieldKind::Skipped);
+        for key in MAYBE_NUMBERS {
+            assert_eq!(field_kind(key, &Value::Null), FieldKind::MaybeNumber);
+            assert_eq!(field_kind(key, &json!(0)), FieldKind::MaybeNumber);
+        }
+        for (v, right) in [(None, false), (Some("x"), false), (Some("10.9"), false), (Some("10.10.7"), false), (Some("10.11.0"), true), (Some("12.0"), true)] {
+            assert_eq!(at_least(v, (10, 11)), right, "{v:?}");
+        }
+        assert_eq!(field_kind("RecordingPath", &Value::Null), FieldKind::Text);
+        assert_eq!(field_kind("SomethingNew", &Value::Null), FieldKind::Unset);
+        assert_eq!(field_kind("SomethingNew", &json!("x")), FieldKind::Text);
+        assert_eq!(parse_maybe(" 12 "), Some(json!(12)));
+        assert_eq!(parse_maybe("0"), Some(json!(0)));
+        assert_eq!(parse_maybe(" "), Some(Value::Null));
+        for wrong in ["x", "12x", "1,5", "1.5", "1e5", "9999999999"] {
+            assert_eq!(parse_maybe(wrong), None, "{wrong}");
+        }
         assert_eq!(parse_number("12"), Some(json!(12)));
         assert_eq!(parse_number("1.5"), Some(json!(1.5)));
         assert_eq!(parse_number(" 12,75 "), Some(json!(12.75)));

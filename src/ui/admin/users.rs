@@ -268,7 +268,7 @@ fn rights(body: &gtk::Box, policy: &Rc<RefCell<Value>>, libs: Vec<VirtualFolderI
 
     // Everything else in the policy (administrator, disabled, hidden, downloads, deletion, remote control…).
     body.append(&section_title(t("Permissions")));
-    let editor = json_fields_editor(policy.clone(), &HIDDEN_POLICY, super::policy_names::policy_name, Rc::new(|| {}));
+    let editor = json_fields_editor(policy.clone(), &HIDDEN_POLICY, super::rights_also(), super::policy_names::policy_name, Rc::new(|| {}));
     if let Some(first) = editor.first_child() {
         first.set_margin_top(0);
     }

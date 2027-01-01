@@ -30,7 +30,7 @@ pub fn open(win: &Window, section: &'static str, title: &str) {
             let obj = Rc::new(RefCell::new(cfg.clone()));
             e2.replace(Some((cfg, obj.clone())));
             s2.set_sensitive(false);
-            editor(obj, &s2)
+            editor(section, obj, &s2)
         },
     );
     let (pg, header) = page(title, &stack, false);
@@ -61,7 +61,7 @@ pub fn open(win: &Window, section: &'static str, title: &str) {
     win.push(&pg);
 }
 
-fn editor(obj: Rc<RefCell<Value>>, save: &gtk::Button) -> gtk::Widget {
+fn editor(section: &str, obj: Rc<RefCell<Value>>, save: &gtk::Button) -> gtk::Widget {
     let body = widgets::column();
     let banner = widgets::text(t("Unsaved changes - tap save at the top. Some settings need a server restart."), &["accent-text", "caption"]);
     banner.set_margin_start(18);
@@ -70,7 +70,12 @@ fn editor(obj: Rc<RefCell<Value>>, save: &gtk::Button) -> gtk::Widget {
     banner.set_visible(false);
     body.append(&banner);
     let (b, s) = (banner.clone(), save.clone());
-    body.append(&json_fields_editor(obj, &[], super::humanize_key, Rc::new(move || {
+    let also: &[&str] = match section {
+        "" => &["ActivityLogRetentionDays"],
+        "livetv" => &["GuideDays"],
+        _ => &[],
+    };
+    body.append(&json_fields_editor(obj, &[], also, super::humanize_key, Rc::new(move || {
         b.set_visible(true);
         s.set_sensitive(true);
     })));
@@ -94,7 +99,7 @@ pub fn open_sample(win: &Window) {
         "MetadataOptions": {"ItemType": "Movie"}
     });
     let save = gtk::Button::builder().icon_name("document-save-symbolic").tooltip_text(t("Save")).css_classes(["flat"]).sensitive(false).build();
-    let body = editor(Rc::new(RefCell::new(sample)), &save);
+    let body = editor("encoding", Rc::new(RefCell::new(sample)), &save);
     let (pg, header) = page(t("Playback and transcoding"), &body, false);
     header.pack_end(&save);
     win.push(&pg);
