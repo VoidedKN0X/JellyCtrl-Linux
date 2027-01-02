@@ -4,6 +4,16 @@ What changed in each release of JellyCtrl for Linux, newest first. Every release
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.JellyCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.40 (2027-01-02)
+
+**Fixed**
+
+- With the phone on its side and the keyboard open there is only a low strip left for the app. The field you type in now stays in sight there in more cases, also with very large text
+- When a server sends the app on to another server, that one is no longer told the address the app came from
+- A newer library for the connection with the phone's keyring, where the app keeps its keys
+
+Tested on a PC with the phone's system and a made-up server: a film marked as watched, changed and deleted, a user renamed and deleted; 400 starts with and without a PIN. On a Fairphone 6: the update from 1.0.39 with a PIN, the sign-in kept, a wrong and the right PIN, five starts while locked. Not tried: a real Jellyfin server.
+
 ## v1.0.39 (2027-01-01)
 
 - Now playing: with very large text and a small window the cover shrank to a dot. It now keeps a readable size, and the note shown for an album without a cover is bigger
