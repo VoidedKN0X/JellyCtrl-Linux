@@ -46,6 +46,8 @@ pub fn http() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
     C.get_or_init(|| {
         reqwest::Client::builder()
+            // (No Referer: after a redirect it would give the full address here to the other server.)
+            .referer(false)
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(60))
             .user_agent(format!("JellyCtrl/{VERSION} (Linux)"))
@@ -75,6 +77,7 @@ fn http_no_redirect() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
     C.get_or_init(|| {
         reqwest::Client::builder()
+            .referer(false)
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(60))
             .user_agent(format!("JellyCtrl/{VERSION} (Linux)"))
@@ -93,6 +96,7 @@ fn http_changes() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
     C.get_or_init(|| {
         reqwest::Client::builder()
+            .referer(false)
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(60))
             .user_agent(format!("JellyCtrl/{VERSION} (Linux)"))
